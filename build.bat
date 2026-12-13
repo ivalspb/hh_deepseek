@@ -71,6 +71,8 @@ pyinstaller --noconfirm --clean --onefile --windowed ^
     %ICON_ARG% ^
     --add-data "assets;assets" ^
     --hidden-import keyring.backends.Windows ^
+    --exclude-module playwright ^
+    --exclude-module greenlet ^
     hh_auto_agent.py || goto :error
 
 echo.

@@ -9,7 +9,7 @@
 #   * credentials cached by Git Credential Manager for github.com
 #
 # Usage:
-#   powershell -ExecutionPolicy Bypass -File tools\publish_release.ps1 -Tag v1.0.0
+#   powershell -ExecutionPolicy Bypass -File tools\publish_release.ps1 -Tag v1.1.0
 [CmdletBinding()]
 param(
     [string]$Repo = 'ivalspb/hh_deepseek',

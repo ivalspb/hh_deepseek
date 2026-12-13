@@ -262,7 +262,7 @@ build.bat
 
 ```text
 dist\HHAutoAgent.exe                  # портируемая one-file сборка
-release\HHAutoAgent-1.0.0-Setup.exe   # установщик
+release\HHAutoAgent-1.1.0-Setup.exe   # установщик
 ```
 
 Если Inno Setup не установлен, шаг сборки установщика пропускается с
@@ -314,10 +314,10 @@ dist\HHAutoAgent.exe --worker
 ## Публикация релиза
 
 ```powershell
-git tag -a v1.0.0 -m "HH Auto Agent 1.0.0"
+git tag -a v1.1.0 -m "HH Auto Agent 1.1.0"
 git push origin main
-git push origin v1.0.0
-powershell -ExecutionPolicy Bypass -File tools\publish_release.ps1 -Tag v1.0.0
+git push origin v1.1.0
+powershell -ExecutionPolicy Bypass -File tools\publish_release.ps1 -Tag v1.1.0
 ```
 
 `tools\publish_release.ps1` создаёт (или обновляет) GitHub Release по тегу и
