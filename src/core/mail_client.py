@@ -436,6 +436,56 @@ class MailClient:
                     replies.append(reply)
         return replies
 
+    def fetch_vacancy_links(self, poll_days: int | None = None) -> list[dict[str, str]]:
+        """Return vacancy URLs found in recent inbox messages (phone sharing)."""
+        from src.core.vacancy_import import extract_vacancy_urls
+
+        days = int(poll_days if poll_days is not None else self.settings.poll_days)
+        since = datetime.now() - timedelta(days=max(1, days))
+        results: list[dict[str, str]] = []
+        seen: set[str] = set()
+        with self._imap() as imap:
+            status, _ = imap.select(self.settings.imap_folder, readonly=True)
+            if status != "OK":
+                raise MailError(f"IMAP: не удалось открыть папку {self.settings.imap_folder}.")
+            status, data = imap.search(None, "SINCE", format_imap_date(since))
+            if status != "OK" or not data:
+                return results
+            for message_id in data[0].split()[-MAX_FETCH_MESSAGES:]:
+                status, fetched = imap.fetch(message_id, "(RFC822)")
+                if status != "OK" or not fetched:
+                    continue
+                raw = next(
+                    (item[1] for item in fetched if isinstance(item, tuple) and len(item) > 1),
+                    None,
+                )
+                if not raw:
+                    continue
+                try:
+                    message = email.message_from_bytes(raw)
+                except Exception:
+                    continue
+                if message.get("X-HH-Auto-Agent"):
+                    continue
+                subject = decode_mime_header(message.get("Subject"))
+                sender = decode_mime_header(message.get("From"))
+                chunks = [subject, _message_text(message)]
+                for part in message.walk() if message.is_multipart() else [message]:
+                    if part.get_content_type() == "text/html":
+                        payload = part.get_payload(decode=True)
+                        if payload:
+                            charset = part.get_content_charset() or "utf-8"
+                            try:
+                                chunks.append(payload.decode(charset, errors="replace"))
+                            except LookupError:
+                                chunks.append(payload.decode("utf-8", errors="replace"))
+                for url in extract_vacancy_urls("\n".join(chunks)):
+                    if url in seen:
+                        continue
+                    seen.add(url)
+                    results.append({"url": url, "subject": subject, "sender": sender})
+        return results
+
     def _parse_reply(self, raw: bytes) -> ApprovalReply | None:
         try:
             message = email.message_from_bytes(raw)

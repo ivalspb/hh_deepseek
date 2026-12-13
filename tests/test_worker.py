@@ -85,6 +85,7 @@ class FakeMail:
     def __init__(self):
         self.sent = []
         self.replies = []
+        self.links = []
 
     def send(self, subject, body, to=None, headers=None, attachments=None):
         self.sent.append(
@@ -98,6 +99,9 @@ class FakeMail:
 
     def fetch_approval_replies(self):
         return list(self.replies)
+
+    def fetch_vacancy_links(self):
+        return list(self.links)
 
 
 def make_config(tmp_path, mode="auto"):
@@ -304,3 +308,37 @@ def test_analyze_imported_url(tmp_path, monkeypatch):
     assert storage.get_vacancy("777")["tailored_resume"].startswith("Tailored")
     assert len(mail.sent) == 1
     assert [a[0] for a in mail.sent[0]["attachments"]] == ["resume.docx", "cover_letter.docx"]
+
+
+def test_email_shared_link_is_imported(tmp_path, monkeypatch):
+    from src.core import vacancy_import
+
+    monkeypatch.setattr(
+        vacancy_import,
+        "fetch_vacancy_from_url",
+        lambda url, **kwargs: {
+            "vacancy_id": "555",
+            "name": "Shared Job",
+            "employer": "ACME",
+            "area": "СПб",
+            "salary": "",
+            "description": "Python, SQL",
+            "url": url,
+            "source": "hh.ru",
+        },
+    )
+    storage = Storage(tmp_path / "history.db")
+    mail = FakeMail()
+    mail.links = [{"url": "https://hh.ru/vacancy/555", "subject": "share", "sender": "me"}]
+    summary = WorkerRunner(
+        make_config(tmp_path, "confirm"),
+        storage=storage,
+        secrets=FakeSecrets(),
+        hh=FakeHH(items=[]),
+        deepseek=FakeDeepSeek(9),
+        mail=mail,
+        documents_dir=tmp_path / "docs",
+    ).run_once()
+    assert summary.imported == 1
+    assert storage.get_vacancy("555")["tailored_resume"].startswith("Tailored")
+    assert mail.sent == []  # auto-import does not send a new e-mail

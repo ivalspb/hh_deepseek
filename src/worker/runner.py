@@ -50,6 +50,7 @@ class RunSummary:
     declined: int = 0
     failed: int = 0
     approvals_processed: int = 0
+    imported: int = 0
     errors: list[str] = field(default_factory=list)
 
     def as_text(self) -> str:
@@ -57,7 +58,8 @@ class RunSummary:
         text = (
             f"Итог: проверено {self.searched}, отправлено откликов {self.applied}, "
             f"ждут подтверждения {self.queued}, пропущено {self.skipped}, "
-            f"отклонено {self.declined}, ошибок {problem_count}."
+            f"импортировано {self.imported}, отклонено {self.declined}, "
+            f"ошибок {problem_count}."
         )
         if self.errors:
             text += " " + " | ".join(self.errors[:3])
@@ -138,6 +140,7 @@ class WorkerRunner:
         self.log.info("=== Запуск воркера ===")
         try:
             self._validate()
+            self._import_shared_links(summary)
             hh = self._hh or self._build_hh()
             if self.config.get_in("mail.mode", "confirm") == "confirm":
                 self._process_approvals(hh, summary)
@@ -242,11 +245,14 @@ class WorkerRunner:
         password = self.secrets.get(MAIL_PASSWORD) or ""
         return MailClient(MailSettings.from_config(self.config, password))
 
-    def analyze_imported(self, url: str) -> dict[str, Any]:
-        """Fetch a vacancy by URL, analyse it and e-mail the materials."""
+    def analyze_imported(self, url: str, *, send_email: bool = True) -> dict[str, Any]:
+        """Fetch a vacancy by URL, analyse it and (optionally) e-mail materials."""
         from src.core import vacancy_import
 
-        record = vacancy_import.fetch_vacancy_from_url(url)
+        record = vacancy_import.fetch_vacancy_from_url(
+            url,
+            browser_fallback=bool(self.config.get_in("import.browser_fallback", True)),
+        )
         vacancy_id = record["vacancy_id"]
         self.storage.add_vacancy(
             vacancy_id,
@@ -284,7 +290,7 @@ class WorkerRunner:
         )
         error = ""
         try:
-            if self.secrets.get(MAIL_PASSWORD):
+            if send_email and self.secrets.get(MAIL_PASSWORD):
                 summary = RunSummary()
                 self._send_approval(
                     vacancy_id,
@@ -316,6 +322,36 @@ class WorkerRunner:
             "error": error,
         }
 
+
+    def _import_shared_links(self, summary: RunSummary) -> None:
+        """Import vacancy links the user forwarded to their own e-mail."""
+        if not self.config.get_in("import.email_links", True):
+            return
+        if not self.secrets.get(MAIL_PASSWORD):
+            return
+        from src.core import vacancy_import
+
+        try:
+            mail = self._mail or self._build_mail()
+            links = mail.fetch_vacancy_links()
+        except MailError as exc:
+            summary.errors.append(truncate(f"Почта: не удалось проверить ссылки: {exc}", 220))
+            return
+        except Exception as exc:
+            summary.errors.append(truncate(f"Почта: ошибка чтения ссылок: {exc}", 220))
+            return
+        for item in links:
+            url = str(item.get("url") or "").strip()
+            if not url:
+                continue
+            if self.storage.is_seen(vacancy_import.vacancy_id_from_url(url)):
+                continue
+            try:
+                self.analyze_imported(url, send_email=False)
+                summary.imported += 1
+                self.log.info("Импортирована вакансия из письма: %s", url)
+            except Exception as exc:
+                summary.errors.append(truncate(f"Импорт {url}: {exc}", 220))
 
     # ------------------------------------------------------------------ approvals
     def _process_approvals(self, hh: Any, summary: RunSummary) -> None:

@@ -101,19 +101,27 @@ def _parse_generic(tree, url: str) -> dict[str, str]:
     }
 
 
-def fetch_vacancy_from_url(
-    url: str,
-    *,
-    timeout: float = 30.0,
-    client: httpx.Client | None = None,
-) -> dict[str, str]:
-    """Fetch and parse a vacancy page. Raises :class:`VacancyImportError`."""
-    url = (url or "").strip()
-    if not url:
-        raise VacancyImportError("Пустая ссылка на вакансию.")
-    if not re.match(r"^https?://", url, re.IGNORECASE):
-        url = "https://" + url
+def _parse_html(html: str, url: str) -> dict[str, str]:
+    tree = lxml_html.fromstring(html)
+    host = urlparse(url).netloc.lower()
+    if "hh.ru" in host or "headhunter" in host or host.endswith("hh.kz"):
+        return _parse_hh(tree, url)
+    return _parse_generic(tree, url)
 
+
+def _finalize(record: dict[str, str], url: str) -> dict[str, str]:
+    record["name"] = _clean(record.get("name"))
+    record["employer"] = _clean(record.get("employer"))
+    record["area"] = _clean(record.get("area"))
+    record["salary"] = _clean(record.get("salary"))
+    record["description"] = _clean(record.get("description")) or record["name"]
+    record["url"] = url
+    record["source"] = urlparse(url).netloc.lower()
+    record["vacancy_id"] = vacancy_id_from_url(url)
+    return record
+
+
+def _fetch_html_http(url: str, timeout: float, client: httpx.Client | None) -> str:
     owns_client = client is None
     http = client or httpx.Client(timeout=timeout, follow_redirects=True)
     try:
@@ -123,26 +131,84 @@ def fetch_vacancy_from_url(
     finally:
         if owns_client:
             http.close()
-
     if response.status_code >= 400:
         raise VacancyImportError(f"HTTP {response.status_code} при загрузке {url}")
+    return response.text
 
-    tree = lxml_html.fromstring(response.text)
-    host = urlparse(url).netloc.lower()
-    if "hh.ru" in host or "headhunter" in host or host.endswith("hh.kz"):
-        record = _parse_hh(tree, url)
-    else:
-        record = _parse_generic(tree, url)
+
+def fetch_vacancy_from_url(
+    url: str,
+    *,
+    timeout: float = 30.0,
+    client: httpx.Client | None = None,
+    browser_fallback: bool = False,
+) -> dict[str, str]:
+    """Fetch and parse a vacancy page. Raises :class:`VacancyImportError`.
+
+    Set ``browser_fallback=True`` to retry JS-heavy pages with Playwright
+    (uses the installed Edge/Chrome, no Chromium download required).
+    """
+    url = (url or "").strip()
+    if not url:
+        raise VacancyImportError("Пустая ссылка на вакансию.")
+    if not re.match(r"^https?://", url, re.IGNORECASE):
+        url = "https://" + url
+
+    html = _fetch_html_http(url, timeout, client)
+    record = _parse_html(html, url)
+
+    if browser_fallback and (
+        not _clean(record.get("name")) or len(_clean(record.get("description"))) < 40
+    ):
+        try:
+            from src.core import browser_fetch
+
+            candidate = _parse_html(browser_fetch.fetch_html(url), url)
+            if len(_clean(candidate.get("description"))) > len(
+                _clean(record.get("description"))
+            ) or (not _clean(record.get("name")) and _clean(candidate.get("name"))):
+                record = candidate
+        except Exception:
+            pass
 
     if not _clean(record.get("name")):
         raise VacancyImportError("Не удалось извлечь название вакансии со страницы.")
+    return _finalize(record, url)
 
-    record["name"] = _clean(record.get("name"))
-    record["employer"] = _clean(record.get("employer"))
-    record["area"] = _clean(record.get("area"))
-    record["salary"] = _clean(record.get("salary"))
-    record["description"] = _clean(record.get("description")) or record["name"]
-    record["url"] = url
-    record["source"] = host
-    record["vacancy_id"] = _vacancy_id(url)
-    return record
+
+def vacancy_id_from_url(url: str) -> str:
+    return _vacancy_id(url)
+
+
+_VACANCY_HOSTS = (
+    "hh.ru",
+    "hh.kz",
+    "headhunter",
+    "superjob.ru",
+    "career.habr.com",
+    "rabota.ru",
+    "zarplata.ru",
+)
+_VACANCY_PATH_HINTS = ("/vacancy/", "/vakansii/", "/vakansiya/", "/job/", "/jobs/")
+_URL_RE = re.compile(r"https?://[^\s<>\"'\)\]]+", re.IGNORECASE)
+
+
+def is_vacancy_url(url: str) -> bool:
+    parsed = urlparse(url)
+    host = parsed.netloc.lower()
+    if not any(marker in host for marker in _VACANCY_HOSTS):
+        return False
+    path = parsed.path.lower()
+    return any(hint in path for hint in _VACANCY_PATH_HINTS)
+
+
+def extract_vacancy_urls(text: str) -> list[str]:
+    found: list[str] = []
+    seen: set[str] = set()
+    for match in _URL_RE.findall(text or ""):
+        url = match.rstrip(".,;:!?»\"'")
+        if url in seen or not is_vacancy_url(url):
+            continue
+        seen.add(url)
+        found.append(url)
+    return found

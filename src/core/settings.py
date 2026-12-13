@@ -77,6 +77,10 @@ DEFAULT_CONFIG: dict[str, Any] = {
         "auto_delay_min": 15,
         "auto_delay_max": 45,
     },
+    "import": {
+        "email_links": True,
+        "browser_fallback": True,
+    },
 }
 
 MODES = ("auto", "confirm")

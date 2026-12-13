@@ -338,6 +338,19 @@ Manager (креденшел запрашивается с учётом пути 
 (VirtualBox, без реального Python): установка `exit 0`, `--version` `exit 0`,
 `--worker` пишет `%APPDATA%\HHAutoAgent\worker.log`, удаление `exit 0`.
 
+## Импорт вакансий по ссылке и из почты
+
+- Кнопка **«Добавить по ссылке»** в главном окне: вставьте URL вакансии
+  (hh.ru и др.) — приложение разберёт страницу, оценит через DeepSeek и покажет
+  в таблице; при настроенной почте отправит письмо со ссылкой и DOCX-вложениями.
+- **Авто-импорт из почты (пересылка с телефона)**: отправьте вакансию на свой
+  ящик — воркер при следующем запуске найдёт ссылки `hh.ru/vacancy/…` в письмах
+  (IMAP) и разберёт их. Отключается в `config.json` (`import.email_links=false`).
+- **JS-страницы**: для сайтов без серверного HTML включается браузерный fallback
+  через Playwright (использует установленный Edge, Chromium скачивать не нужно):
+  `pip install -r requirements-optional.txt`. Без Playwright используется обычный
+  HTTP-разбор.
+
 ## Структура проекта
 
 ```text
@@ -368,6 +381,9 @@ hh-auto-agent/
 │   │   ├── deepseek_client.py# оценка и письма, /user/balance
 │   │   ├── mail_client.py    # SMTP/IMAP, провайдеры, парсинг ответов
 │   │   ├── resume_parser.py  # PDF/DOCX/TXT
+│   │   ├── vacancy_import.py # разбор вакансии по ссылке (hh.ru)
+│   │   ├── documents.py      # DOCX: адаптированное резюме + письмо
+│   │   ├── browser_fetch.py  # Playwright-fallback через Edge
 │   │   ├── scheduler.py      # schtasks
 │   │   └── textutils.py
 │   ├── wizard/               # 5 страниц QWizard + инструкции

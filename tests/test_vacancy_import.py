@@ -4,7 +4,12 @@ from __future__ import annotations
 import httpx
 import pytest
 
-from src.core.vacancy_import import VacancyImportError, fetch_vacancy_from_url
+from src.core.vacancy_import import (
+    VacancyImportError,
+    extract_vacancy_urls,
+    fetch_vacancy_from_url,
+    is_vacancy_url,
+)
 
 HH_HTML = """<!doctype html><html><head>
 <meta property="og:title" content="Python Developer — Москва">
@@ -59,3 +64,29 @@ def test_http_error_raises():
 def test_empty_url_raises():
     with pytest.raises(VacancyImportError):
         fetch_vacancy_from_url("   ")
+
+
+def test_extract_vacancy_urls_from_text():
+    text = (
+        "shared https://hh.ru/vacancy/123456?from=share and "
+        "https://example.com/x and https://hh.ru/vacancy/123456?from=share"
+    )
+    assert extract_vacancy_urls(text) == ["https://hh.ru/vacancy/123456?from=share"]
+
+
+def test_is_vacancy_url():
+    assert is_vacancy_url("https://hh.ru/vacancy/1")
+    assert is_vacancy_url("https://russia.superjob.ru/vakansii/x.html")
+    assert not is_vacancy_url("https://hh.ru/article/1")
+
+
+def test_browser_fallback_used_for_thin_html(monkeypatch):
+    thin = '<html><body><h1 data-qa="vacancy-title">JS Vacancy</h1></body></html>'
+    from src.core import browser_fetch
+
+    monkeypatch.setattr(browser_fetch, "fetch_html", lambda url, **kwargs: HH_HTML)
+    record = fetch_vacancy_from_url(
+        "https://hh.ru/vacancy/999", client=_client(thin), browser_fallback=True
+    )
+    assert record["name"] == "Python Developer"
+    assert "FastAPI" in record["description"]

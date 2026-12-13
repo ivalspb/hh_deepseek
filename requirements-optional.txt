@@ -1,0 +1,4 @@
+# Optional dependency: enables the browser fallback for JS-heavy vacancy pages.
+# It drives the Edge/Chrome already installed on Windows (no Chromium download),
+# so it is not required for the normal HTTP-based import.
+playwright>=1.40
