@@ -1,0 +1,23 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+
+# Build artefacts
+build/
+dist/
+*.spec
+
+# Local data
+*.db
+*.db-wal
+*.db-shm
+*.log
+secrets.json
+
+# IDE
+.idea/
+.vscode/
