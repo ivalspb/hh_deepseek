@@ -269,3 +269,38 @@ def test_apply_error_is_recorded(tmp_path):
     assert summary.failed == 1
     assert summary.errors
     assert storage.get_vacancy("1")["status"] == "failed"
+
+
+def test_analyze_imported_url(tmp_path, monkeypatch):
+    from src.core import vacancy_import
+
+    monkeypatch.setattr(
+        vacancy_import,
+        "fetch_vacancy_from_url",
+        lambda url, **kwargs: {
+            "vacancy_id": "777",
+            "name": "Data Engineer",
+            "employer": "ACME",
+            "area": "СПб",
+            "salary": "200000",
+            "description": "Python, SQL",
+            "url": "https://hh.ru/vacancy/777",
+            "source": "hh.ru",
+        },
+    )
+    storage = Storage(tmp_path / "history.db")
+    mail = FakeMail()
+    runner = WorkerRunner(
+        make_config(tmp_path, "confirm"),
+        storage=storage,
+        secrets=FakeSecrets(),
+        hh=FakeHH(items=[]),
+        deepseek=FakeDeepSeek(9),
+        mail=mail,
+        documents_dir=tmp_path / "docs",
+    )
+    result = runner.analyze_imported("https://hh.ru/vacancy/777")
+    assert result["relevance"] == 9
+    assert storage.get_vacancy("777")["tailored_resume"].startswith("Tailored")
+    assert len(mail.sent) == 1
+    assert [a[0] for a in mail.sent[0]["attachments"]] == ["resume.docx", "cover_letter.docx"]

@@ -12,6 +12,7 @@ from PyQt6.QtWidgets import (
     QFrame,
     QHBoxLayout,
     QHeaderView,
+    QInputDialog,
     QLabel,
     QMainWindow,
     QMenu,
@@ -143,6 +144,8 @@ class MainWindow(QMainWindow):
         self.run_button = QPushButton("Найти вакансии и откликнуться")
         self.run_button.setObjectName("primaryButton")
         self.run_button.clicked.connect(self.run_worker)
+        import_button = QPushButton("Добавить по ссылке")
+        import_button.clicked.connect(self.import_by_url)
         settings_button = QPushButton("Настройки")
         settings_button.clicked.connect(self.open_settings)
         log_button = QPushButton("Открыть лог")
@@ -153,6 +156,7 @@ class MainWindow(QMainWindow):
         refresh_button.clicked.connect(self.refresh)
         for widget in (
             self.run_button,
+            import_button,
             settings_button,
             log_button,
             folder_button,
@@ -363,6 +367,39 @@ class MainWindow(QMainWindow):
             self.run_button.setText("Найти вакансии и откликнуться")
             self.refresh()
             QMessageBox.critical(self, "Ошибка воркера", message)
+
+        run_async(self, work, done, failed)
+
+    def import_by_url(self) -> None:
+        url, ok = QInputDialog.getText(
+            self,
+            "Добавить вакансию по ссылке",
+            "Вставьте ссылку на вакансию (hh.ru, SuperJob и др.):",
+        )
+        if not ok or not url.strip():
+            return
+        target = url.strip()
+
+        def work():
+            runner = WorkerRunner(
+                config=self.config, secrets=self.secrets, storage=self.storage
+            )
+            return runner.analyze_imported(target)
+
+        def done(result) -> None:
+            self.refresh()
+            lines = [
+                f"Вакансия: {result.get('name', '')}",
+                f"Компания: {result.get('employer') or '—'}",
+                f"Релевантность: {result.get('relevance')}/10",
+            ]
+            if result.get("error"):
+                lines.append("Почта: " + str(result["error"]))
+            QMessageBox.information(self, "Вакансия добавлена", "\n".join(lines))
+
+        def failed(message: str) -> None:
+            self.refresh()
+            QMessageBox.critical(self, "Не удалось добавить вакансию", message)
 
         run_async(self, work, done, failed)
 

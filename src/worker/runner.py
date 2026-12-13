@@ -242,6 +242,81 @@ class WorkerRunner:
         password = self.secrets.get(MAIL_PASSWORD) or ""
         return MailClient(MailSettings.from_config(self.config, password))
 
+    def analyze_imported(self, url: str) -> dict[str, Any]:
+        """Fetch a vacancy by URL, analyse it and e-mail the materials."""
+        from src.core import vacancy_import
+
+        record = vacancy_import.fetch_vacancy_from_url(url)
+        vacancy_id = record["vacancy_id"]
+        self.storage.add_vacancy(
+            vacancy_id,
+            name=record.get("name", ""),
+            employer=record.get("employer", ""),
+            url=record.get("url", url),
+            area=record.get("area", ""),
+            salary=record.get("salary", ""),
+        )
+        vacancy = {
+            "name": record.get("name", ""),
+            "employer": record.get("employer", ""),
+            "area": record.get("area", ""),
+            "salary": record.get("salary", ""),
+            "description": record.get("description", ""),
+            "url": record.get("url", url),
+        }
+        if self._deepseek is None:
+            self._deepseek = self._build_deepseek()
+        evaluation = self._deepseek.evaluate_vacancy(
+            vacancy,
+            resume_text=str(self.config.get_in("resume.base_text", "")),
+            resume_title=str(self.config.get_in("hh.resume_title", "")),
+            extra_instructions=str(self.config.get_in("deepseek.extra_instructions", "")),
+            system_prompt=str(self.config.get_in("deepseek.system_prompt", "")).strip()
+            or None,
+        )
+        self.storage.update_vacancy(
+            vacancy_id,
+            relevance=evaluation.relevance,
+            cover_letter=evaluation.cover_letter,
+            resume_tips=evaluation.resume_tips,
+            tailored_resume=evaluation.tailored_resume,
+            clarifying_questions=evaluation.clarifying_questions,
+        )
+        error = ""
+        try:
+            if self.secrets.get(MAIL_PASSWORD):
+                summary = RunSummary()
+                self._send_approval(
+                    vacancy_id,
+                    vacancy["name"],
+                    vacancy["employer"],
+                    vacancy["url"],
+                    evaluation.relevance,
+                    evaluation.cover_letter,
+                    evaluation.tailored_resume,
+                    evaluation.clarifying_questions,
+                    summary,
+                )
+                error = " | ".join(summary.errors)
+            else:
+                self.storage.set_status(
+                    vacancy_id, STATUS_QUEUED, "Ожидает ручного отклика по ссылке"
+                )
+        except Exception as exc:  # email is optional; analysis is already saved
+            error = str(exc)
+        return {
+            "vacancy_id": vacancy_id,
+            "name": vacancy["name"],
+            "employer": vacancy["employer"],
+            "url": vacancy["url"],
+            "relevance": evaluation.relevance,
+            "cover_letter": evaluation.cover_letter,
+            "tailored_resume": evaluation.tailored_resume,
+            "clarifying_questions": evaluation.clarifying_questions,
+            "error": error,
+        }
+
+
     # ------------------------------------------------------------------ approvals
     def _process_approvals(self, hh: Any, summary: RunSummary) -> None:
         pending = self.storage.pending_approvals()
