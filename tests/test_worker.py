@@ -9,6 +9,7 @@ from src.core.secrets import (
     HH_CLIENT_SECRET,
     HH_REFRESH_TOKEN,
     MAIL_PASSWORD,
+    SUPERJOB_APP_ID,
 )
 from src.core.settings import load_config
 from src.core.storage import Storage
@@ -342,3 +343,51 @@ def test_email_shared_link_is_imported(tmp_path, monkeypatch):
     assert summary.imported == 1
     assert storage.get_vacancy("555")["tailored_resume"].startswith("Tailored")
     assert mail.sent == []  # auto-import does not send a new e-mail
+
+
+def test_superjob_source_queues_email(tmp_path, monkeypatch):
+    from src.core import superjob_client
+
+    class FakeSuperJob:
+        def __init__(self, app_id, **kwargs):
+            pass
+
+        def search_vacancies(self, keyword, *, count=20, page=0, town=None):
+            if page > 0:
+                return []
+            return [
+                {
+                    "id": 7,
+                    "profession": "Backend",
+                    "firm_name": "ACME",
+                    "town": {"title": "СПб"},
+                    "payment_from": 100000,
+                    "payment_to": 150000,
+                    "currency": "RUR",
+                    "link": "https://www.superjob.ru/vakansii/7.html",
+                }
+            ]
+
+        def get_vacancy(self, vacancy_id):
+            return {"work": "FastAPI"}
+
+        def close(self):
+            pass
+
+    monkeypatch.setattr(superjob_client, "SuperJobClient", FakeSuperJob)
+    config = make_config(tmp_path, "confirm")
+    config.set_in("superjob.enabled", True)
+    storage = Storage(tmp_path / "history.db")
+    mail = FakeMail()
+    summary = WorkerRunner(
+        config,
+        storage=storage,
+        secrets=FakeSecrets({SUPERJOB_APP_ID: "appid"}),
+        hh=FakeHH(items=[]),
+        deepseek=FakeDeepSeek(9),
+        mail=mail,
+        documents_dir=tmp_path / "docs",
+    ).run_once()
+    assert summary.queued == 1
+    assert storage.get_vacancy("sj:7") is not None
+    assert mail.sent and mail.sent[0]["subject"].startswith("[HH-APPROVE #")

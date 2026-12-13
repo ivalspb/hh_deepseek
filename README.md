@@ -351,6 +351,16 @@ Manager (креденшел запрашивается с учётом пути 
   `pip install -r requirements-optional.txt`. Без Playwright используется обычный
   HTTP-разбор.
 
+### SuperJob (второй источник)
+
+1. Зарегистрируйте приложение на <https://api.superjob.ru/> и получите Secret key
+   (`X-Api-App-Id`).
+2. В `config.json`: `"superjob": {"enabled": true, "app_id": "<ключ>"}` (или
+   сохраните секрет `superjob_app_id` в Windows Credential Manager).
+3. Воркер ищет вакансии SuperJob и присылает письмо для **ручного** отклика
+   (с адаптированным резюме и письмом). Авто-отклик SuperJob не подключён: метод
+   отклика в их API требует проверки и модерации приложения.
+
 ## Структура проекта
 
 ```text

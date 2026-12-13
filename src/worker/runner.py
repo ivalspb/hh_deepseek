@@ -20,6 +20,7 @@ from src.core.secrets import (
     HH_CLIENT_SECRET,
     HH_REFRESH_TOKEN,
     MAIL_PASSWORD,
+    SUPERJOB_APP_ID,
     SecretStore,
 )
 from src.core.settings import Config, validate_config
@@ -141,6 +142,7 @@ class WorkerRunner:
         try:
             self._validate()
             self._import_shared_links(summary)
+            self._search_superjob(summary)
             hh = self._hh or self._build_hh()
             if self.config.get_in("mail.mode", "confirm") == "confirm":
                 self._process_approvals(hh, summary)
@@ -352,6 +354,125 @@ class WorkerRunner:
                 self.log.info("Импортирована вакансия из письма: %s", url)
             except Exception as exc:
                 summary.errors.append(truncate(f"Импорт {url}: {exc}", 220))
+
+    def _search_superjob(self, summary: RunSummary) -> None:
+        if not self.config.get_in("superjob.enabled", False):
+            return
+        app_id = self.secrets.get(SUPERJOB_APP_ID) or str(
+            self.config.get_in("superjob.app_id", "")
+        ).strip()
+        if not app_id:
+            return
+        from src.core import superjob_client
+
+        try:
+            client = superjob_client.SuperJobClient(app_id)
+        except superjob_client.SuperJobError as exc:
+            summary.errors.append(truncate(f"SuperJob: {exc}", 220))
+            return
+        keyword = str(self.config.get_in("search.text", "")).strip()
+        count = max(1, min(100, int(self.config.get_in("superjob.count", 10))))
+        pages = max(1, min(10, int(self.config.get_in("superjob.pages", 1))))
+        max_new = max(1, int(self.config.get_in("search.max_per_run", 10)))
+        town = str(self.config.get_in("superjob.town", "")).strip() or None
+        processed = 0
+        try:
+            for page in range(pages):
+                if processed >= max_new:
+                    break
+                try:
+                    items = client.search_vacancies(
+                        keyword, count=count, page=page, town=town
+                    )
+                except superjob_client.SuperJobError as exc:
+                    summary.errors.append(truncate(f"SuperJob поиск: {exc}", 220))
+                    break
+                if not items:
+                    break
+                for item in items:
+                    if processed >= max_new:
+                        break
+                    vacancy_id = f"sj:{item.get('id')}"
+                    if self.storage.is_seen(vacancy_id):
+                        continue
+                    processed += 1
+                    try:
+                        details = client.get_vacancy(str(item.get("id") or ""))
+                    except superjob_client.SuperJobError:
+                        details = {}
+                    record = superjob_client.normalize_vacancy(item, details)
+                    self._process_external(record, summary)
+        finally:
+            client.close()
+
+    def _process_external(self, record: dict[str, Any], summary: RunSummary) -> None:
+        vacancy_id = str(record.get("vacancy_id") or "").strip()
+        if not vacancy_id or self.storage.is_seen(vacancy_id):
+            return
+        if not self.storage.add_vacancy(
+            vacancy_id,
+            name=record.get("name", ""),
+            employer=record.get("employer", ""),
+            url=record.get("url", ""),
+            area=record.get("area", ""),
+            salary=record.get("salary", ""),
+        ):
+            return
+        summary.searched += 1
+        vacancy = {
+            "name": record.get("name", ""),
+            "employer": record.get("employer", ""),
+            "area": record.get("area", ""),
+            "salary": record.get("salary", ""),
+            "description": record.get("description", ""),
+            "url": record.get("url", ""),
+        }
+        if self._deepseek is None:
+            self._deepseek = self._build_deepseek()
+        try:
+            evaluation = self._deepseek.evaluate_vacancy(
+                vacancy,
+                resume_text=str(self.config.get_in("resume.base_text", "")),
+                resume_title=str(self.config.get_in("hh.resume_title", "")),
+                extra_instructions=str(
+                    self.config.get_in("deepseek.extra_instructions", "")
+                ),
+                system_prompt=str(self.config.get_in("deepseek.system_prompt", "")).strip()
+                or None,
+            )
+        except Exception as exc:
+            self.storage.set_status(vacancy_id, STATUS_FAILED, str(exc)[:1000])
+            summary.failed += 1
+            summary.errors.append(truncate(f"{vacancy_id}: {exc}", 220))
+            return
+        self.storage.update_vacancy(
+            vacancy_id,
+            relevance=evaluation.relevance,
+            cover_letter=evaluation.cover_letter,
+            resume_tips=evaluation.resume_tips,
+            tailored_resume=evaluation.tailored_resume,
+            clarifying_questions=evaluation.clarifying_questions,
+        )
+        threshold = max(0, min(10, int(self.config.get_in("deepseek.relevance_threshold", 6))))
+        if evaluation.relevance < threshold:
+            self.storage.set_status(
+                vacancy_id,
+                STATUS_SKIPPED_RELEVANCE,
+                f"Релевантность {evaluation.relevance}/10 ниже порога {threshold}",
+            )
+            summary.skipped += 1
+            return
+        self._send_approval(
+            vacancy_id,
+            vacancy["name"],
+            vacancy["employer"],
+            vacancy["url"],
+            evaluation.relevance,
+            evaluation.cover_letter,
+            evaluation.tailored_resume,
+            evaluation.clarifying_questions,
+            summary,
+        )
 
     # ------------------------------------------------------------------ approvals
     def _process_approvals(self, hh: Any, summary: RunSummary) -> None:

@@ -24,6 +24,7 @@ HH_ACCESS_TOKEN = "hh_access_token"
 HH_REFRESH_TOKEN = "hh_refresh_token"
 DEEPSEEK_API_KEY = "deepseek_api_key"
 MAIL_PASSWORD = "mail_password"
+SUPERJOB_APP_ID = "superjob_app_id"
 
 ALL_KEYS = (
     HH_CLIENT_SECRET,
@@ -31,6 +32,7 @@ ALL_KEYS = (
     HH_REFRESH_TOKEN,
     DEEPSEEK_API_KEY,
     MAIL_PASSWORD,
+    SUPERJOB_APP_ID,
 )
 
 

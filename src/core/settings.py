@@ -81,6 +81,13 @@ DEFAULT_CONFIG: dict[str, Any] = {
         "email_links": True,
         "browser_fallback": True,
     },
+    "superjob": {
+        "enabled": False,
+        "app_id": "",
+        "count": 10,
+        "pages": 1,
+        "town": "",
+    },
 }
 
 MODES = ("auto", "confirm")
