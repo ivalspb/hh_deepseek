@@ -52,7 +52,15 @@ $headers = @{ Authorization = "token $token"; 'User-Agent' = 'hh-auto-agent-rele
 $api = "https://api.github.com/repos/$Repo"
 
 $notesFile = Join-Path $root 'release\RELEASE_NOTES.md'
-$body = if (Test-Path $notesFile) { Get-Content $notesFile -Raw } else { "HH Auto Agent $Version" }
+# Read as UTF-8: PowerShell 5.1 Get-Content defaults to ANSI and would mangle
+# Cyrillic; File.ReadAllText also returns a plain string without PS* note
+# properties that ConvertTo-Json would otherwise serialise into the body.
+$body = if (Test-Path $notesFile) {
+    [System.IO.File]::ReadAllText($notesFile, [System.Text.Encoding]::UTF8)
+}
+else {
+    "HH Auto Agent $Version"
+}
 
 try { $release = Invoke-RestMethod -Uri "$api/releases/tags/$Tag" -Headers $headers }
 catch { $release = $null }
@@ -91,16 +99,15 @@ $assets = @(
     @{ Name = 'SHA256SUMS.txt';                 Path = (Join-Path $root 'release\SHA256SUMS.txt') }
 )
 
-$existingAssets = @{}
-foreach ($item in $release.assets) { $existingAssets[$item.name] = $item.id }
+# Remove every existing asset first (also clears duplicates from earlier runs).
+foreach ($item in $release.assets) {
+    Invoke-RestMethod -Method Delete -Headers $headers `
+        -Uri "https://api.github.com/repos/$Repo/releases/assets/$($item.id)"
+    Write-Host "Removed existing asset $($item.name)"
+}
 
 foreach ($asset in $assets) {
     if (-not (Test-Path $asset.Path)) { Write-Warning "Skip (missing): $($asset.Path)"; continue }
-    if ($existingAssets.ContainsKey($asset.Name)) {
-        Invoke-RestMethod -Method Delete -Headers $headers `
-            -Uri "https://api.github.com/repos/$Repo/releases/assets/$($existingAssets[$asset.Name])"
-        Write-Host "Replaced existing asset $($asset.Name)"
-    }
     try {
         $url = $upload + '?name=' + [uri]::EscapeDataString($asset.Name)
         $result = Invoke-RestMethod -Method Post -Uri $url `
