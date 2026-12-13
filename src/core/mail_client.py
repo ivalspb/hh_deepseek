@@ -324,13 +324,14 @@ class MailClient:
                     except Exception:
                         pass
 
-    def send(
+    def build_message(
         self,
         subject: str,
         body: str,
         to: str | None = None,
         headers: dict[str, str] | None = None,
-    ) -> None:
+        attachments: list[tuple[str, bytes, str, str]] | None = None,
+    ) -> EmailMessage:
         recipient = (to or self.settings.email).strip()
         message = EmailMessage()
         message["From"] = self.settings.email
@@ -340,9 +341,24 @@ class MailClient:
         for key, value in (headers or {}).items():
             message[key] = value
         message.set_content(body, charset="utf-8")
+        for filename, data, maintype, subtype in attachments or []:
+            message.add_attachment(
+                data, maintype=maintype, subtype=subtype, filename=filename
+            )
+        return message
+
+    def send(
+        self,
+        subject: str,
+        body: str,
+        to: str | None = None,
+        headers: dict[str, str] | None = None,
+        attachments: list[tuple[str, bytes, str, str]] | None = None,
+    ) -> None:
+        message = self.build_message(subject, body, to, headers, attachments)
         with self._smtp() as server:
             server.send_message(message)
-        logger.info("Письмо отправлено на %s: %s", recipient, subject)
+        logger.info("Письмо отправлено на %s: %s", message["To"], subject)
 
     def check(self) -> tuple[bool, str]:
         """Verify SMTP and IMAP logins. Returns (ok, human readable message)."""

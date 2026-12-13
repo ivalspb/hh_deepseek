@@ -1,9 +1,9 @@
 """Step 2 — DeepSeek API key, model and balance check."""
 from __future__ import annotations
 
-from PyQt6.QtWidgets import QComboBox, QFormLayout, QLineEdit
+from PyQt6.QtWidgets import QComboBox, QFormLayout, QLineEdit, QPlainTextEdit
 
-from src.core.deepseek_client import DeepSeekClient
+from src.core.deepseek_client import SYSTEM_PROMPT, DeepSeekClient
 from src.core.secrets import DEEPSEEK_API_KEY
 from src.wizard.async_utils import run_async
 from src.wizard.guide_page import GuidePage
@@ -74,6 +74,34 @@ class DeepSeekPage(GuidePage):
         self.add_widget(button_row(self.check_button))
         self.status = status_label()
         self.add_widget(self.status)
+
+        self.add_heading("Промпты DeepSeek")
+        self.add_info(
+            "Системный промпт задаёт правила: что оценивать и как писать письмо. "
+            "Меняйте осторожно — модель должна вернуть JSON с полями "
+            "<code>relevance</code>, <code>cover_letter</code>, <code>resume_tips</code>. "
+            "«Пожелания» дописываются к каждому запросу (тон, акценты, стоп-темы)."
+        )
+        saved_prompt = str(config.get_in("deepseek.system_prompt", "")).strip()
+        self.system_prompt = QPlainTextEdit()
+        self.system_prompt.setPlainText(saved_prompt or SYSTEM_PROMPT)
+        self.system_prompt.setMinimumHeight(170)
+        self.add_widget(self.system_prompt)
+
+        reset_button = button("Сбросить промпт к стандартному")
+        reset_button.clicked.connect(lambda: self.system_prompt.setPlainText(SYSTEM_PROMPT))
+        self.add_widget(button_row(reset_button))
+
+        self.add_info("Пожелания к письмам (необязательно):")
+        self.extra_instructions = QPlainTextEdit()
+        self.extra_instructions.setPlainText(
+            str(config.get_in("deepseek.extra_instructions", ""))
+        )
+        self.extra_instructions.setMinimumHeight(70)
+        self.extra_instructions.setPlaceholderText(
+            "Например: писать по-деловому, подчёркивать опыт с FastAPI, не упоминать зарплату."
+        )
+        self.add_widget(self.extra_instructions)
         self.add_stretch()
 
         self.api_key.textChanged.connect(self.completeChanged.emit)

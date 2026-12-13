@@ -23,24 +23,34 @@ DEFAULT_MODEL = "deepseek-chat"
 MAX_COVER_LETTER = 1900
 MAX_DESCRIPTION_CHARS = 12_000
 MAX_RESUME_CHARS = 15_000
+MAX_TAILORED_RESUME = 8000
+MAX_CLARIFYING = 1500
 
 SYSTEM_PROMPT = """Ты — карьерный консультант и технический рекрутер.
-Твоя задача: оценить, насколько кандидат подходит вакансии, и написать
-сопроводительное письмо на русском языке.
+Твоя задача: оценить, насколько кандидат подходит вакансии, и подготовить
+материалы для отклика на русском языке.
 
 Правила:
 1. Используй ТОЛЬКО факты из резюме кандидата. Не выдумывай опыт, компании,
    технологии, цифры и достижения.
-2. Оценивай релевантность по шкале 0–10, где 10 — идеальное совпадение.
-3. Письмо должно быть кратким и по делу: 600–900 символов, 3–5 абзацев.
-   Без воды, клише и фраз вроде «я очень мотивирован».
-   Покажи 2–3 конкретных совпадения с требованиями вакансии.
-4. Советы по резюме (resume_tips) — 2–4 коротких пункта, что усилить под
-   эту вакансию. Если улучшать нечего, верни пустую строку.
-5. Не используй markdown-разметку внутри письма.
+2. relevance — целое число 0–10, где 10 — идеальное совпадение.
+3. cover_letter — краткое деловое письмо 600–900 символов, 3–5 абзацев.
+   Без воды, клише и фраз вроде «я очень мотивирован». Покажи 2–3 конкретных
+   совпадения с требованиями вакансии. Без markdown-разметки.
+4. tailored_resume — резюме кандидата, адаптированное под ЭТУ вакансию:
+   переставь акценты, вынеси вперёд релевантный опыт, навыки и достижения,
+   перефразируй формулировки под требования. ВАЖНО: не добавляй новых фактов
+   и не меняй смысл — только подача и порядок. 1500–4000 символов, обычный
+   текст с заголовками разделов.
+5. resume_tips — 2–4 коротких пункта, что усилить под вакансию. Если улучшать
+   нечего — верни пустую строку.
+6. clarifying_questions — 0–3 вопроса кандидату, ответы на которые помогут
+   усилить опорное резюме (уточнить достижения, цифры, инструменты). Если
+   вопросов нет — верни пустую строку.
 
 Верни строго один JSON-объект:
-{"relevance": <целое 0-10>, "cover_letter": "<текст письма>", "resume_tips": "<советы>"}
+{"relevance": <целое 0-10>, "cover_letter": "<письмо>", "resume_tips": "<советы>",
+ "tailored_resume": "<адаптированное резюме>", "clarifying_questions": "<вопросы>"}
 """
 
 
@@ -53,6 +63,8 @@ class Evaluation:
     relevance: int
     cover_letter: str
     resume_tips: str = ""
+    tailored_resume: str = ""
+    clarifying_questions: str = ""
     raw: str = ""
 
 
@@ -80,6 +92,7 @@ def build_messages(
     resume_text: str,
     resume_title: str = "",
     extra_instructions: str = "",
+    system_prompt: str | None = None,
 ) -> list[dict[str, str]]:
     resume_block = truncate((resume_text or "").strip(), MAX_RESUME_CHARS)
     if not resume_block:
@@ -96,7 +109,7 @@ def build_messages(
     if extra_instructions.strip():
         user_prompt += f"\n\nДополнительные пожелания кандидата: {extra_instructions.strip()}"
     return [
-        {"role": "system", "content": SYSTEM_PROMPT},
+        {"role": "system", "content": (system_prompt or SYSTEM_PROMPT)},
         {"role": "user", "content": user_prompt},
     ]
 
@@ -137,14 +150,24 @@ def parse_evaluation(content: str) -> Evaluation:
     relevance = max(0, min(10, relevance))
     letter = str(data.get("cover_letter") or data.get("message") or "").strip()
     tips = str(data.get("resume_tips") or "").strip()
+    tailored = str(data.get("tailored_resume") or data.get("tailored_cv") or "").strip()
+    clarifying = str(
+        data.get("clarifying_questions") or data.get("questions") or ""
+    ).strip()
     if not letter:
         raise DeepSeekError("Модель вернула пустое сопроводительное письмо.")
     if len(letter) > MAX_COVER_LETTER:
         letter = truncate(letter, MAX_COVER_LETTER)
+    if len(tailored) > MAX_TAILORED_RESUME:
+        tailored = truncate(tailored, MAX_TAILORED_RESUME)
+    if len(clarifying) > MAX_CLARIFYING:
+        clarifying = truncate(clarifying, MAX_CLARIFYING)
     return Evaluation(
         relevance=relevance,
         cover_letter=letter,
         resume_tips=tips,
+        tailored_resume=tailored,
+        clarifying_questions=clarifying,
         raw=content,
     )
 
@@ -231,8 +254,11 @@ class DeepSeekClient:
         resume_text: str,
         resume_title: str = "",
         extra_instructions: str = "",
+        system_prompt: str | None = None,
     ) -> Evaluation:
-        messages = build_messages(vacancy, resume_text, resume_title, extra_instructions)
+        messages = build_messages(
+            vacancy, resume_text, resume_title, extra_instructions, system_prompt
+        )
         kwargs: dict[str, Any] = {
             "model": self.model,
             "messages": messages,

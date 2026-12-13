@@ -19,6 +19,8 @@ CREATE TABLE IF NOT EXISTS vacancies (
     status TEXT NOT NULL DEFAULT 'new',
     cover_letter TEXT NOT NULL DEFAULT '',
     resume_tips TEXT NOT NULL DEFAULT '',
+    tailored_resume TEXT NOT NULL DEFAULT '',
+    clarifying_questions TEXT NOT NULL DEFAULT '',
     error TEXT NOT NULL DEFAULT '',
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL
@@ -56,6 +58,8 @@ VACANCY_FIELDS = {
     "status",
     "cover_letter",
     "resume_tips",
+    "tailored_resume",
+    "clarifying_questions",
     "error",
 }
 
@@ -93,6 +97,18 @@ class Storage:
     def init(self) -> None:
         with self._db() as conn:
             conn.executescript(SCHEMA)
+            # Migrate databases created by earlier versions.
+            columns = {
+                row[1] for row in conn.execute("PRAGMA table_info(vacancies)").fetchall()
+            }
+            if "tailored_resume" not in columns:
+                conn.execute(
+                    "ALTER TABLE vacancies ADD COLUMN tailored_resume TEXT NOT NULL DEFAULT ''"
+                )
+            if "clarifying_questions" not in columns:
+                conn.execute(
+                    "ALTER TABLE vacancies ADD COLUMN clarifying_questions TEXT NOT NULL DEFAULT ''"
+                )
 
     # ------------------------------------------------------------------ vacancies
     def is_seen(self, vacancy_id: str) -> bool:

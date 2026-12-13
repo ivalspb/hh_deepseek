@@ -68,12 +68,16 @@ class FakeDeepSeek:
         self.relevance = relevance
         self.calls = []
 
-    def evaluate_vacancy(self, vacancy, resume_text="", resume_title=""):
+    def evaluate_vacancy(
+        self, vacancy, resume_text="", resume_title="", extra_instructions="", system_prompt=None
+    ):
         self.calls.append(vacancy["name"])
         return Evaluation(
             relevance=self.relevance,
             cover_letter=f"Cover for {vacancy['name']}",
             resume_tips="Add FastAPI",
+            tailored_resume=f"Tailored for {vacancy['name']}",
+            clarifying_questions="Q1",
         )
 
 
@@ -82,8 +86,15 @@ class FakeMail:
         self.sent = []
         self.replies = []
 
-    def send(self, subject, body, to=None, headers=None):
-        self.sent.append({"subject": subject, "body": body, "headers": headers or {}})
+    def send(self, subject, body, to=None, headers=None, attachments=None):
+        self.sent.append(
+            {
+                "subject": subject,
+                "body": body,
+                "headers": headers or {},
+                "attachments": attachments or [],
+            }
+        )
 
     def fetch_approval_replies(self):
         return list(self.replies)
@@ -178,6 +189,7 @@ def test_confirm_mode_then_email_approval(tmp_path):
         hh=hh,
         deepseek=FakeDeepSeek(9),
         mail=mail,
+        documents_dir=tmp_path / "docs",
     ).run_once()
     assert summary.queued == 1
     assert len(mail.sent) == 1
@@ -185,6 +197,11 @@ def test_confirm_mode_then_email_approval(tmp_path):
     assert mail.sent[0]["headers"]["X-HH-Auto-Agent"] == "approval"
     assert "Cover for Python Developer" in mail.sent[0]["body"]
     assert hh.applied == []
+    assert [a[0] for a in mail.sent[0]["attachments"]] == ["resume.docx", "cover_letter.docx"]
+    assert storage.get_vacancy("1")["tailored_resume"].startswith("Tailored")
+    assert storage.get_vacancy("1")["clarifying_questions"] == "Q1"
+    assert "Q1" in mail.sent[0]["body"]
+    assert "Во вложении" in mail.sent[0]["body"]
 
     pending = storage.pending_approvals()
     assert len(pending) == 1
@@ -199,6 +216,7 @@ def test_confirm_mode_then_email_approval(tmp_path):
         hh=hh2,
         deepseek=FakeDeepSeek(9),
         mail=mail,
+        documents_dir=tmp_path / "docs",
     ).run_once()
     assert summary2.applied == 1
     assert hh2.applied == [("1", "rid", "Cover for Python Developer")]
@@ -217,6 +235,7 @@ def test_email_decline_skips_vacancy(tmp_path):
         hh=FakeHH(),
         deepseek=FakeDeepSeek(9),
         mail=mail,
+        documents_dir=tmp_path / "docs",
     ).run_once()
     token = storage.pending_approvals()[0]["token"]
     mail.replies = [ApprovalReply(token=token, approved=False, text="Нет")]
@@ -229,6 +248,7 @@ def test_email_decline_skips_vacancy(tmp_path):
         hh=hh2,
         deepseek=FakeDeepSeek(9),
         mail=mail,
+        documents_dir=tmp_path / "docs",
     ).run_once()
     assert summary.declined == 1
     assert hh2.applied == []

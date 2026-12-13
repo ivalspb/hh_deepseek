@@ -33,6 +33,10 @@ DEFAULT_CONFIG: dict[str, Any] = {
         "relevance_threshold": 6,
         "temperature": 0.4,
         "max_tokens": 1600,
+        # Empty system_prompt means "use the built-in default"
+        # (src.core.deepseek_client.SYSTEM_PROMPT).
+        "system_prompt": "",
+        "extra_instructions": "",
     },
     "mail": {
         "provider": "mail.ru",

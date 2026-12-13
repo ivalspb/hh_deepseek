@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from PyQt6.QtWidgets import QWizard
 
+from src.core.deepseek_client import SYSTEM_PROMPT
 from src.core.hh_client import HHClient
 from src.core.secrets import (
     DEEPSEEK_API_KEY,
@@ -177,6 +178,16 @@ class SetupWizard(QWizard):
             deepseek.base_url.text().strip() or "https://api.deepseek.com",
         )
         config.set_in("deepseek.relevance_threshold", resume.threshold.value())
+
+        prompt_text = deepseek.system_prompt.toPlainText().strip()
+        config.set_in(
+            "deepseek.system_prompt",
+            "" if prompt_text == SYSTEM_PROMPT.strip() else prompt_text,
+        )
+        config.set_in(
+            "deepseek.extra_instructions",
+            deepseek.extra_instructions.toPlainText().strip(),
+        )
 
         config.set_in("mail.provider", str(mail.provider.currentData()))
         config.set_in("mail.email", mail.email.text().strip())

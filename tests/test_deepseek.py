@@ -51,3 +51,28 @@ def test_build_messages_contains_context():
     assert "FastAPI" in messages[1]["content"]
     assert "5 лет Python" in messages[1]["content"]
     assert "JSON" in messages[1]["content"]
+
+
+def test_parse_tailored_resume_and_questions():
+    evaluation = parse_evaluation(
+        '{"relevance": 7, "cover_letter": "Hi", '
+        '"tailored_resume": "Опыт: Python", "clarifying_questions": "Какие цифры?"}'
+    )
+    assert evaluation.tailored_resume == "Опыт: Python"
+    assert evaluation.clarifying_questions == "Какие цифры?"
+
+
+def test_parse_without_new_fields_defaults_empty():
+    evaluation = parse_evaluation('{"relevance": 5, "cover_letter": "Hi"}')
+    assert evaluation.tailored_resume == ""
+    assert evaluation.clarifying_questions == ""
+
+
+def test_build_messages_custom_system_prompt():
+    messages = build_messages(
+        {"name": "Backend", "description": "FastAPI"},
+        "Python",
+        system_prompt="CUSTOM SYSTEM PROMPT",
+    )
+    assert messages[0]["role"] == "system"
+    assert messages[0]["content"] == "CUSTOM SYSTEM PROMPT"

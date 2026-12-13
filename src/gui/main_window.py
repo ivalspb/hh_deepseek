@@ -283,6 +283,14 @@ class MainWindow(QMainWindow):
             tooltip_parts: list[str] = []
             if vacancy.get("cover_letter"):
                 tooltip_parts.append(str(vacancy["cover_letter"]))
+            if vacancy.get("tailored_resume"):
+                tooltip_parts.append(
+                    "Адаптированное резюме:\n" + str(vacancy["tailored_resume"])
+                )
+            if vacancy.get("clarifying_questions"):
+                tooltip_parts.append(
+                    "Вопросы к резюме:\n" + str(vacancy["clarifying_questions"])
+                )
             if vacancy.get("resume_tips"):
                 tooltip_parts.append("Советы по резюме:\n" + str(vacancy["resume_tips"]))
             if vacancy.get("error"):

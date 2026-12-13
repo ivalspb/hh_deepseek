@@ -6,6 +6,7 @@ import random
 import secrets as pysecrets
 import time
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any, Callable
 
 from src.core import paths
@@ -74,17 +75,15 @@ def build_approval_email(
     company = f" ({employer})" if employer else ""
     return (
         "Здравствуйте!\n\n"
-        f"Агент подготовил отклик на вакансию «{name}»{company}.\n"
+        f"Агент подготовил материалы для отклика на вакансию «{name}»{company}.\n"
         f"Ссылка: {url}\n"
         f"Оценка релевантности: {relevance}/10\n\n"
         "Сопроводительное письмо:\n"
         "----------------------------------------\n"
         f"{cover_letter}\n"
         "----------------------------------------\n\n"
-        "ЧТОБЫ ОТПРАВИТЬ ОТКЛИК — ответьте на это письмо словом «Да» или «Ок».\n"
-        "ЧТОБЫ ПРОПУСТИТЬ ВАКАНСИЮ — ответьте «Нет».\n\n"
-        f"Код подтверждения: #{token}\n"
-        "Ответ должен прийти с этого же почтового ящика. "
+        "Откликнитесь на вакансию по ссылке выше — отклик отправляется вручную.\n\n"
+        f"Код: #{token}\n"
         "Письмо сгенерировано автоматически."
     )
 
@@ -110,6 +109,7 @@ class WorkerRunner:
         sleep: Callable[[float], None] | None = None,
         rng: random.Random | None = None,
         logger_override: logging.Logger | None = None,
+        documents_dir: Path | None = None,
     ) -> None:
         if config is None:
             self.config: Config = settings_mod.load_config()
@@ -126,6 +126,11 @@ class WorkerRunner:
         self._rng = rng or random.Random()
         self.log = logger_override or logger
         self._sent_attempts = 0
+        self.documents_dir = (
+            Path(documents_dir)
+            if documents_dir is not None
+            else paths.app_data_dir() / "documents"
+        )
 
     # ------------------------------------------------------------------ public
     def run_once(self) -> RunSummary:
@@ -520,6 +525,11 @@ class WorkerRunner:
                 vacancy,
                 resume_text=str(self.config.get_in("resume.base_text", "")),
                 resume_title=str(self.config.get_in("hh.resume_title", "")),
+                extra_instructions=str(
+                    self.config.get_in("deepseek.extra_instructions", "")
+                ),
+                system_prompt=str(self.config.get_in("deepseek.system_prompt", "")).strip()
+                or None,
             )
         except DeepSeekError as exc:
             message = f"DeepSeek не смог обработать вакансию {vacancy_id}: {exc}"
@@ -541,6 +551,8 @@ class WorkerRunner:
             relevance=evaluation.relevance,
             cover_letter=evaluation.cover_letter,
             resume_tips=evaluation.resume_tips,
+            tailored_resume=evaluation.tailored_resume,
+            clarifying_questions=evaluation.clarifying_questions,
         )
         threshold = max(0, min(10, int(self.config.get_in("deepseek.relevance_threshold", 6))))
         if evaluation.relevance < threshold:
@@ -574,6 +586,8 @@ class WorkerRunner:
                 record["url"],
                 evaluation.relevance,
                 evaluation.cover_letter,
+                evaluation.tailored_resume,
+                evaluation.clarifying_questions,
                 summary,
             )
 
@@ -585,11 +599,33 @@ class WorkerRunner:
         url: str,
         relevance: int,
         cover_letter: str,
+        tailored_resume: str,
+        clarifying_questions: str,
         summary: RunSummary,
     ) -> None:
         token = pysecrets.token_hex(6)
         subject = f"[HH-APPROVE #{token}] {truncate(name, 110)}"
         body = build_approval_email(name, employer, url, relevance, cover_letter, token)
+        if clarifying_questions.strip():
+            body += "\n\nВопросы для усиления опорного резюме:\n" + clarifying_questions.strip()
+        body += (
+            "\n\nВо вложении — адаптированное под вакансию резюме и сопроводительное "
+            "письмо. Отклик можно отправить вручную по ссылке выше."
+        )
+        attachments: list[tuple[str, bytes, str, str]] = []
+        try:
+            from src.core import documents
+
+            attachments = documents.build_attachments(
+                vacancy_id,
+                name,
+                employer,
+                tailored_resume,
+                cover_letter,
+                self.documents_dir,
+            )
+        except Exception as exc:
+            self.log.warning("Не удалось собрать DOCX для %s: %s", vacancy_id, exc)
         if self._mail is None:
             self._mail = self._build_mail()
         try:
@@ -600,6 +636,7 @@ class WorkerRunner:
                     "X-HH-Auto-Agent": "approval",
                     "X-HH-Approval-Token": token,
                 },
+                attachments=attachments or None,
             )
         except MailError as exc:
             message = f"Не удалось отправить письмо-подтверждение по «{name}»: {exc}"
