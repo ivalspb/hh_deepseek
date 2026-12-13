@@ -311,6 +311,33 @@ dist\HHAutoAgent.exe --worker
 Для запуска фонового воркера из Планировщика используйте именно exe — мастер
 на шаге 5 сам подставит `"C:\...\HHAutoAgent.exe" --worker`.
 
+## Публикация релиза
+
+```powershell
+git tag -a v1.0.0 -m "HH Auto Agent 1.0.0"
+git push origin main
+git push origin v1.0.0
+powershell -ExecutionPolicy Bypass -File tools\publish_release.ps1 -Tag v1.0.0
+```
+
+`tools\publish_release.ps1` создаёт (или обновляет) GitHub Release по тегу и
+загружает `HHAutoAgent-<версия>-Setup.exe`, портируемый `HHAutoAgent.exe` и
+`SHA256SUMS.txt` (заметки берутся из `release\RELEASE_NOTES.md`). Токен
+берётся из `-Token`, переменной `GITHUB_TOKEN`/`GH_TOKEN` или из Git Credential
+Manager (креденшел запрашивается с учётом пути репозитория).
+
+### Проверка установки на чистой Windows
+
+- `tools\sandbox\HHAutoAgent.wsb` — конфиг Windows Sandbox: на чистой песочнице
+  автоматически запускается проверка установки.
+- `tools\sandbox\verify_install.ps1` — тихая установка, запуск `--version` и
+  `--worker`, удаление и итоговый вердикт.
+
+Приложению **не** нужен установленный Python или зависимости — интерпретатор и
+все пакеты вшиты в exe через PyInstaller. Проверено на чистой Windows 10 22H2
+(VirtualBox, без реального Python): установка `exit 0`, `--version` `exit 0`,
+`--worker` пишет `%APPDATA%\HHAutoAgent\worker.log`, удаление `exit 0`.
+
 ## Структура проекта
 
 ```text
@@ -320,7 +347,9 @@ hh-auto-agent/
 ├── installer/
 │   └── HHAutoAgent.iss       # скрипт Inno Setup
 ├── tools/
-│   └── make_icon.py          # генератор assets/app.ico
+│   ├── make_icon.py          # генератор assets/app.ico
+│   ├── publish_release.ps1   # публикация GitHub Release и загрузка ассетов
+│   └── sandbox/              # проверка установки (Windows Sandbox / чистая ВМ)
 ├── requirements.txt
 ├── requirements-dev.txt
 ├── assets/
