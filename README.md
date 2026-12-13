@@ -53,7 +53,7 @@ DeepSeek API, а затем отправляет отклики — сразу �
 ```bat
 git clone <URL-репозитория> hh-auto-agent
 cd hh-auto-agent
-py -3.11 -m venv .venv
+py -3.12 -m venv .venv
 .venv\Scripts\activate
 pip install --upgrade pip
 pip install -r requirements.txt
@@ -247,29 +247,52 @@ app-password.
   игнорируются.
 - Все секретные поля в мастере скрыты, есть переключатель «Показать».
 
-## Сборка `.exe` через PyInstaller
+## Сборка `.exe` и установщика
 
-Установите dev-зависимости и запустите `build.bat`:
+Одной командой `build.bat` собираются и портируемый exe, и Windows-установщик.
+Скрипт сам находит подходящий Python (3.11+), создаёт/переиспользует `.venv`,
+ставит зависимости, запускает PyInstaller и, если установлен Inno Setup,
+компилирует установщик:
 
 ```bat
-py -3.11 -m venv .venv
-.venv\Scripts\activate
-pip install -r requirements-dev.txt
 build.bat
 ```
 
-Скрипт создаёт `dist\HHAutoAgent.exe` (one-file, без консольного окна) и
-вкладывает папку `assets` внутрь бандла. Ручная команда:
+Результат:
+
+```text
+dist\HHAutoAgent.exe                  # портируемая one-file сборка
+release\HHAutoAgent-1.0.0-Setup.exe   # установщик
+```
+
+Если Inno Setup не установлен, шаг сборки установщика пропускается с
+подсказкой, а сам exe всё равно собирается. Установить Inno Setup:
+<https://jrsoftware.org/isdl.php>.
+
+Ручные команды при необходимости:
 
 ```bat
+py -3.12 -m venv .venv
+.venv\Scripts\activate
+pip install -r requirements-dev.txt
+
 pyinstaller --noconfirm --clean --onefile --windowed ^
   --name HHAutoAgent ^
+  --icon assets\app.ico ^
   --add-data "assets;assets" ^
   --hidden-import keyring.backends.Windows ^
   hh_auto_agent.py
+
+REM установщик (Inno Setup):
+"%ProgramFiles%\Inno Setup 7\ISCC.exe" installer\HHAutoAgent.iss
 ```
 
-Если положите иконку `assets\app.ico`, `build.bat` подхватит её автоматически.
+Иконка `assets\app.ico` рисуется тем же кодом, что и окно приложения; чтобы
+пересоздать её, выполните `python tools\make_icon.py`. Скрипт установщика —
+`installer\HHAutoAgent.iss`: установка для текущего пользователя без прав
+администратора, ярлык в меню «Пуск», деинсталлятор. Пользовательские данные в
+`%APPDATA%\HHAutoAgent` при удалении не трогаются.
+
 Кодовая подпись не настроена: SmartScreen может предупредить о неизвестном
 издателе — это нормально для open-source сборки. Для распространения
 подпишите exe сертификатом.
@@ -281,6 +304,10 @@ dist\HHAutoAgent.exe --version
 dist\HHAutoAgent.exe --worker
 ```
 
+Так как сборка оконная (`--windowed`), консольного вывода нет — ориентируйтесь
+на код возврата (`--version` → 0), а результат `--worker` смотрите в
+`%APPDATA%\HHAutoAgent\worker.log`.
+
 Для запуска фонового воркера из Планировщика используйте именно exe — мастер
 на шаге 5 сам подставит `"C:\...\HHAutoAgent.exe" --worker`.
 
@@ -289,10 +316,16 @@ dist\HHAutoAgent.exe --worker
 ```text
 hh-auto-agent/
 ├── hh_auto_agent.py          # точка входа для PyInstaller
-├── build.bat                 # сборка exe
+├── build.bat                 # сборка exe + установщика
+├── installer/
+│   └── HHAutoAgent.iss       # скрипт Inno Setup
+├── tools/
+│   └── make_icon.py          # генератор assets/app.ico
 ├── requirements.txt
 ├── requirements-dev.txt
-├── assets/guides/            # скриншоты-инструкции (можно добавить свои)
+├── assets/
+│   ├── app.ico               # иконка приложения/установщика
+│   └── guides/               # скриншоты-инструкции (можно добавить свои)
 ├── src/
 │   ├── main.py               # CLI: GUI / --worker / --loop / --setup
 │   ├── core/

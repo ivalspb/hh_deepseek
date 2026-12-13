@@ -1,0 +1,29 @@
+<!--
+  Windows Sandbox configuration for testing HH Auto Agent on a clean Windows.
+
+  Requirements: Windows 10/11 Pro/Enterprise with the "Windows Sandbox" feature
+  enabled (optional feature "Containers-DisposableClientVM").
+
+  How to use:
+    1. Build the release first: run build.bat (produces release\*-Setup.exe).
+    2. Double-click this .wsb file. Sandbox maps the host "release" and
+       "tools\sandbox" folders read-only onto the desktop and runs
+       verify_install.ps1 automatically.
+
+  Adjust the HostFolder paths below if the project lives elsewhere.
+-->
+<Configuration>
+  <MappedFolders>
+    <MappedFolder>
+      <HostFolder>D:\ival\hh_deepseek\release</HostFolder>
+      <ReadOnly>true</ReadOnly>
+    </MappedFolder>
+    <MappedFolder>
+      <HostFolder>D:\ival\hh_deepseek\tools\sandbox</HostFolder>
+      <ReadOnly>true</ReadOnly>
+    </MappedFolder>
+  </MappedFolders>
+  <LogonCommand>
+    <Command>powershell.exe -ExecutionPolicy Bypass -File C:\Users\WDAGUtilityAccount\Desktop\sandbox\verify_install.ps1 -SetupPath C:\Users\WDAGUtilityAccount\Desktop\release\HHAutoAgent-1.0.0-Setup.exe</Command>
+  </LogonCommand>
+</Configuration>

@@ -9,6 +9,7 @@ venv/
 # Build artefacts
 build/
 dist/
+release/
 *.spec
 
 # Local data
