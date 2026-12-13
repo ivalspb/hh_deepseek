@@ -7,9 +7,18 @@ from PyQt6.QtCore import Qt
 from PyQt6.QtWidgets import QCheckBox, QFormLayout, QLabel, QMessageBox, QSpinBox
 
 from src.core import paths, scheduler
+from src.core.secrets import SUPERJOB_APP_ID
 from src.core.settings import validate_config
 from src.wizard.guide_page import GuidePage
-from src.wizard.widgets import button, button_row, open_external, set_status, status_label
+from src.wizard.widgets import (
+    button,
+    button_row,
+    open_external,
+    password_edit,
+    reveal_checkbox,
+    set_status,
+    status_label,
+)
 
 
 class FinishPage(GuidePage):
@@ -55,6 +64,41 @@ class FinishPage(GuidePage):
             f"Данные приложения: <code>{paths.app_data_dir()}</code><br>"
             f"Лог воркера: <code>{paths.log_path()}</code><br>"
             f"История откликов: <code>{paths.db_path()}</code>"
+        )
+
+        self.add_heading("Дополнительные источники и импорт")
+        self.superjob_enabled = QCheckBox("Искать вакансии на SuperJob (второй источник)")
+        self.superjob_enabled.setChecked(bool(config.get_in("superjob.enabled", False)))
+        self.superjob_app_id = password_edit("Secret key (X-Api-App-Id)")
+        self.superjob_app_id.setText(
+            wizard.secrets.get(SUPERJOB_APP_ID)
+            or str(config.get_in("superjob.app_id", ""))
+        )
+        self.form.addWidget(self.superjob_enabled)
+        sj_form = QFormLayout()
+        sj_form.addRow("SuperJob App ID", self.superjob_app_id)
+        sj_form.addRow("", reveal_checkbox(self.superjob_app_id))
+        self.form.addLayout(sj_form)
+        self.add_info(
+            "SuperJob-приложение регистрируется на "
+            "<a href='https://api.superjob.ru/'>api.superjob.ru</a>; ключ хранится "
+            "в Windows Credential Manager. Вакансии SuperJob приходят письмом для "
+            "<b>ручного</b> отклика."
+        )
+
+        self.import_email = QCheckBox(
+            "Импортировать вакансии из писем (переслать с телефона на свой ящик)"
+        )
+        self.import_email.setChecked(bool(config.get_in("import.email_links", True)))
+        self.import_browser = QCheckBox(
+            "Дочитывать JS-страницы через Playwright (используется Edge)"
+        )
+        self.import_browser.setChecked(bool(config.get_in("import.browser_fallback", True)))
+        self.form.addWidget(self.import_email)
+        self.form.addWidget(self.import_browser)
+        self.add_info(
+            "Playwright опционален: <code>pip install -r requirements-optional.txt</code>. "
+            "Без него используется обычный HTTP-разбор."
         )
         self.add_stretch()
 

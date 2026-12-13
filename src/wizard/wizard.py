@@ -11,6 +11,7 @@ from src.core.secrets import (
     HH_CLIENT_SECRET,
     HH_REFRESH_TOKEN,
     MAIL_PASSWORD,
+    SUPERJOB_APP_ID,
     SecretStore,
 )
 from src.core.settings import Config, load_config, parse_list, save_config
@@ -219,6 +220,15 @@ class SetupWizard(QWizard):
         self.secrets.set(HH_CLIENT_SECRET, hh.client_secret.text().strip())
         self.secrets.set(DEEPSEEK_API_KEY, api_key)
         self.secrets.set(MAIL_PASSWORD, mail_password)
+
+        superjob_key = self.page_finish.superjob_app_id.text().strip()
+        self.secrets.set(SUPERJOB_APP_ID, superjob_key)
+        config.set_in("superjob.enabled", self.page_finish.superjob_enabled.isChecked())
+        config.set_in("superjob.app_id", "")
+        config.set_in("import.email_links", self.page_finish.import_email.isChecked())
+        config.set_in(
+            "import.browser_fallback", self.page_finish.import_browser.isChecked()
+        )
 
         save_config(config)
         self.config = config
