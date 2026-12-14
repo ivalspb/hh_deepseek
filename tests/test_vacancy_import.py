@@ -9,6 +9,7 @@ from src.core.vacancy_import import (
     extract_vacancy_urls,
     fetch_vacancy_from_url,
     is_vacancy_url,
+    search_hh_web,
 )
 
 HH_HTML = """<!doctype html><html><head>
@@ -90,3 +91,13 @@ def test_browser_fallback_used_for_thin_html(monkeypatch):
     )
     assert record["name"] == "Python Developer"
     assert "FastAPI" in record["description"]
+
+
+def test_search_hh_web_parses_ids():
+    html = (
+        '<a href="/vacancy/111">a</a>'
+        '<a href="https://hh.ru/vacancy/222?x=1">b</a>'
+        '<a href="/vacancy/111">dup</a>'
+    )
+    urls = search_hh_web("python", client=_client(html))
+    assert urls == ["https://hh.ru/vacancy/111", "https://hh.ru/vacancy/222"]

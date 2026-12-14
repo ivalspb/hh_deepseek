@@ -212,3 +212,58 @@ def extract_vacancy_urls(text: str) -> list[str]:
         seen.add(url)
         found.append(url)
     return found
+
+
+def search_hh_web(
+    text: str,
+    *,
+    area: list[str] | str | None = None,
+    page: int = 0,
+    experience: str = "",
+    schedule: str = "",
+    salary: int | None = None,
+    only_with_salary: bool = False,
+    order_by: str = "publication_time",
+    client: httpx.Client | None = None,
+    timeout: float = 30.0,
+) -> list[str]:
+    """Return vacancy URLs from the public hh.ru web search page.
+
+    The JSON API (api.hh.ru/vacancies) is gated (403/bad_user_agent for many
+    clients), but the website's search page is server-rendered and open.
+    """
+    params: dict[str, object] = {"text": text or "", "page": max(0, int(page))}
+    if area:
+        params["area"] = area
+    if order_by:
+        params["order_by"] = order_by
+    if experience:
+        params["experience"] = experience
+    if schedule:
+        params["schedule"] = schedule
+    if salary:
+        params["salary"] = int(salary)
+    if only_with_salary:
+        params["only_with_salary"] = "true"
+
+    owns_client = client is None
+    http = client or httpx.Client(timeout=timeout, follow_redirects=True)
+    try:
+        response = http.get("https://hh.ru/search/vacancy", params=params, headers=HEADERS)
+    except httpx.HTTPError as exc:
+        raise VacancyImportError(f"Сетевая ошибка hh.ru: {exc}") from exc
+    finally:
+        if owns_client:
+            http.close()
+    if response.status_code >= 400:
+        raise VacancyImportError(f"hh.ru вернул HTTP {response.status_code}")
+
+    ordered: list[str] = []
+    seen: set[str] = set()
+    for match in re.finditer(r"/vacancy/(\d+)", response.text):
+        vacancy_id = match.group(1)
+        if vacancy_id in seen:
+            continue
+        seen.add(vacancy_id)
+        ordered.append(f"https://hh.ru/vacancy/{vacancy_id}")
+    return ordered

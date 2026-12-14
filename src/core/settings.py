@@ -63,6 +63,9 @@ DEFAULT_CONFIG: dict[str, Any] = {
         "pages": 2,
         "max_per_run": 10,
         "order_by": "publication_time",
+        # "web" parses the public hh.ru search page (works without the JSON API);
+        # "api" uses api.hh.ru/vacancies (often blocked / bad_user_agent).
+        "source": "web",
     },
     "resume": {
         "base_text": "",

@@ -143,10 +143,13 @@ class WorkerRunner:
             self._validate()
             self._import_shared_links(summary)
             self._search_superjob(summary)
-            hh = self._hh or self._build_hh()
-            if self.config.get_in("mail.mode", "confirm") == "confirm":
-                self._process_approvals(hh, summary)
-            self._search_vacancies(hh, summary)
+            if str(self.config.get_in("search.source", "web")) == "web":
+                self._search_hh_web(summary)
+            else:
+                hh = self._hh or self._build_hh()
+                if self.config.get_in("mail.mode", "confirm") == "confirm":
+                    self._process_approvals(hh, summary)
+                self._search_vacancies(hh, summary)
         except WorkerConfigError as exc:
             summary.errors.append(str(exc))
             self.log.error("Конфигурация не готова: %s", exc)
@@ -614,6 +617,59 @@ class WorkerRunner:
             ),
             "description": strip_html(str(source.get("description") or "")),
         }
+
+    def _hh_web_params(self) -> dict[str, Any]:
+        salary = self.config.get_in("search.salary", None)
+        try:
+            salary_value = int(salary) if salary not in (None, "", 0) else None
+        except (TypeError, ValueError):
+            salary_value = None
+        return {
+            "text": str(self.config.get_in("search.text", "")).strip(),
+            "area": self.config.get_in("search.area", []) or [],
+            "experience": str(self.config.get_in("search.experience", "")).strip(),
+            "schedule": str(self.config.get_in("search.schedule", "")).strip(),
+            "salary": salary_value,
+            "only_with_salary": bool(self.config.get_in("search.only_with_salary", False)),
+            "order_by": str(self.config.get_in("search.order_by", "publication_time")),
+        }
+
+    def _search_hh_web(self, summary: RunSummary) -> None:
+        """Discover vacancies via the public hh.ru search page (no JSON API)."""
+        from src.core import vacancy_import
+
+        params = self._hh_web_params()
+        pages = max(1, min(20, int(self.config.get_in("search.pages", 2))))
+        max_new = max(1, int(self.config.get_in("search.max_per_run", 10)))
+        processed = 0
+        for page in range(pages):
+            if processed >= max_new:
+                break
+            try:
+                urls = vacancy_import.search_hh_web(page=page, **params)
+            except Exception as exc:
+                summary.errors.append(truncate(f"hh.ru веб-поиск: {exc}", 220))
+                break
+            if not urls:
+                break
+            for url in urls:
+                if processed >= max_new:
+                    break
+                vacancy_id = vacancy_import.vacancy_id_from_url(url)
+                if self.storage.is_seen(vacancy_id):
+                    continue
+                processed += 1
+                try:
+                    record = vacancy_import.fetch_vacancy_from_url(
+                        url,
+                        browser_fallback=bool(
+                            self.config.get_in("import.browser_fallback", True)
+                        ),
+                    )
+                except Exception as exc:
+                    summary.errors.append(truncate(f"{url}: {exc}", 220))
+                    continue
+                self._process_external(record, summary)
 
     def _search_vacancies(self, hh: Any, summary: RunSummary) -> None:
         title_words = split_words(self.config.get_in("search.stop_words_title", []))

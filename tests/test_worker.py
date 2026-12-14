@@ -119,6 +119,7 @@ def make_config(tmp_path, mode="auto"):
     config.set_in("runtime.auto_delay_min", 0)
     config.set_in("runtime.auto_delay_max", 0)
     config.set_in("resume.base_text", "5 лет Python, FastAPI")
+    config.set_in("search.source", "api")
     return config
 
 
@@ -390,4 +391,42 @@ def test_superjob_source_queues_email(tmp_path, monkeypatch):
     ).run_once()
     assert summary.queued == 1
     assert storage.get_vacancy("sj:7") is not None
+    assert mail.sent and mail.sent[0]["subject"].startswith("[HH-APPROVE #")
+
+
+def test_web_search_imports_and_queues(tmp_path, monkeypatch):
+    from src.core import vacancy_import
+
+    monkeypatch.setattr(
+        vacancy_import, "search_hh_web", lambda **kwargs: ["https://hh.ru/vacancy/888"]
+    )
+    monkeypatch.setattr(
+        vacancy_import,
+        "fetch_vacancy_from_url",
+        lambda url, **kwargs: {
+            "vacancy_id": "888",
+            "name": "Web Job",
+            "employer": "ACME",
+            "area": "СПб",
+            "salary": "",
+            "description": "Python",
+            "url": url,
+            "source": "hh.ru",
+        },
+    )
+    config = make_config(tmp_path, "confirm")
+    config.set_in("search.source", "web")
+    storage = Storage(tmp_path / "history.db")
+    mail = FakeMail()
+    summary = WorkerRunner(
+        config,
+        storage=storage,
+        secrets=FakeSecrets(),
+        hh=FakeHH(items=[]),
+        deepseek=FakeDeepSeek(9),
+        mail=mail,
+        documents_dir=tmp_path / "docs",
+    ).run_once()
+    assert summary.queued == 1
+    assert storage.get_vacancy("888") is not None
     assert mail.sent and mail.sent[0]["subject"].startswith("[HH-APPROVE #")
