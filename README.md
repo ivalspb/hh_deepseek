@@ -371,6 +371,28 @@ Manager (креденшел запрашивается с учётом пути 
    (с адаптированным резюме и письмом). Авто-отклик SuperJob не подключён: метод
    отклика в их API требует проверки и модерации приложения.
 
+## Linux-пакет (.deb, Ubuntu)
+
+Собирается прямо в Ubuntu (самодостаточный PyInstaller-бинарник + PyQt6) скриптом
+`tools/build_deb.sh`:
+
+```bash
+tar -cf hha_src.tar --exclude .venv --exclude .git --exclude dist --exclude build --exclude release .
+scp hha_src.tar build_deb.sh user@ubuntu-host:~
+ssh user@ubuntu-host 'bash ~/build_deb.sh'   # -> ~/hh-auto-agent_<версия>_amd64.deb
+```
+
+Установка/удаление на чистой Ubuntu (24.04):
+
+```bash
+sudo apt-get install -y ./hh-auto-agent_1.2.0_amd64.deb
+hh-auto-agent
+sudo apt-get remove -y hh-auto-agent
+```
+
+Пакет ставит `/opt/hh-auto-agent/HHAutoAgent`, симлинк `/usr/bin/hh-auto-agent`,
+`.desktop` и иконку; системные зависимости (GL/xcb/fontconfig/dbus) — из apt.
+
 ## Структура проекта
 
 ```text
@@ -381,6 +403,7 @@ hh-auto-agent/
 │   └── HHAutoAgent.iss       # скрипт Inno Setup
 ├── tools/
 │   ├── make_icon.py          # генератор assets/app.ico
+│   ├── build_deb.sh          # сборка .deb для Ubuntu
 │   ├── publish_release.ps1   # публикация GitHub Release и загрузка ассетов
 │   └── sandbox/              # проверка установки (Windows Sandbox / чистая ВМ)
 ├── requirements.txt
