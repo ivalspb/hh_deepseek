@@ -9,6 +9,7 @@ from src.core.vacancy_import import (
     extract_vacancy_urls,
     fetch_vacancy_from_url,
     is_vacancy_url,
+    resolve_area_id,
     resolve_metro_ids,
     search_hh_web,
 )
@@ -139,3 +140,24 @@ def test_search_hh_web_passes_metro():
     client = httpx.Client(transport=httpx.MockTransport(handler))
     search_hh_web("python", metro=["14.190", "14.191"], client=client)
     assert "metro=14.190" in captured["url"]
+
+
+AREAS_JSON = [
+    {
+        "id": "113",
+        "name": "Россия",
+        "areas": [
+            {"id": "2", "name": "Санкт-Петербург", "areas": []},
+            {"id": "1", "name": "Москва", "areas": []},
+        ],
+    }
+]
+
+
+def test_resolve_area_id_by_name_and_code():
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, json=AREAS_JSON)
+
+    client = httpx.Client(transport=httpx.MockTransport(handler))
+    assert resolve_area_id("Санкт-Петербург", client=client) == "2"
+    assert resolve_area_id("2", client=client) == "2"

@@ -342,3 +342,59 @@ def resolve_metro_ids(
         seen.add(station_id)
         ordered.append(station_id)
     return ordered
+
+
+def _walk_areas_exact(nodes, key: str) -> str:
+    for node in nodes or []:
+        if not isinstance(node, dict):
+            continue
+        if str(node.get("name") or "").casefold() == key:
+            return str(node.get("id") or "")
+        found = _walk_areas_exact(node.get("areas") or [], key)
+        if found:
+            return found
+    return ""
+
+
+def _walk_areas_contains(nodes, key: str) -> str:
+    for node in nodes or []:
+        if not isinstance(node, dict):
+            continue
+        name = str(node.get("name") or "").casefold()
+        if key and key in name:
+            return str(node.get("id") or "")
+        found = _walk_areas_contains(node.get("areas") or [], key)
+        if found:
+            return found
+    return ""
+
+
+def resolve_area_id(
+    value: str,
+    *,
+    client: httpx.Client | None = None,
+    timeout: float = 20.0,
+) -> str:
+    """Turn a city/region name (or numeric id) into an hh area id via /areas."""
+    value = str(value or "").strip()
+    if not value:
+        return ""
+    if value.isdigit():
+        return value
+    owns_client = client is None
+    http = client or httpx.Client(timeout=timeout, follow_redirects=True)
+    try:
+        response = http.get("https://api.hh.ru/areas", headers=HEADERS)
+    except httpx.HTTPError as exc:
+        raise VacancyImportError(f"Сетевая ошибка справочника регионов: {exc}") from exc
+    finally:
+        if owns_client:
+            http.close()
+    if response.status_code >= 400:
+        raise VacancyImportError(f"Справочник регионов HTTP {response.status_code}")
+    try:
+        data = response.json()
+    except ValueError as exc:
+        raise VacancyImportError("Справочник регионов: некорректный JSON.") from exc
+    key = value.casefold()
+    return _walk_areas_exact(data, key) or _walk_areas_contains(data, key)

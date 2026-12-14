@@ -650,19 +650,31 @@ class WorkerRunner:
                 area_list = self.config.get_in("search.area", []) or []
                 if isinstance(area_list, list) and area_list:
                     area_value = str(area_list[0]).strip()
-            if area_value.isdigit():
+                elif isinstance(area_list, str):
+                    area_value = area_list.strip()
+            area_id = ""
+            try:
+                if area_value:
+                    area_id = (
+                        area_value
+                        if area_value.isdigit()
+                        else vacancy_import.resolve_area_id(area_value)
+                    )
+            except Exception as exc:
+                summary.errors.append(truncate(f"Город для метро: {exc}", 220))
+            if area_id:
                 try:
-                    metro_ids = vacancy_import.resolve_metro_ids(area_value, metro_selectors)
+                    metro_ids = vacancy_import.resolve_metro_ids(area_id, metro_selectors)
                     if metro_ids:
                         params["metro"] = metro_ids
                         self.log.info(
-                            "Фильтр метро: %s станций (город %s)", len(metro_ids), area_value
+                            "Фильтр метро: %s станций (город %s)", len(metro_ids), area_id
                         )
                 except Exception as exc:
                     summary.errors.append(truncate(f"Метро: {exc}", 220))
             else:
                 self.log.warning(
-                    "Метро задано, но не указан числовой search.metro_area (город). "
+                    "Метро задано, но не удалось определить город (area). "
                     "Фильтр метро пропущен."
                 )
         pages = max(1, min(20, int(self.config.get_in("search.pages", 2))))

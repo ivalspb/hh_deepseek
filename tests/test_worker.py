@@ -398,8 +398,11 @@ def test_web_search_passes_metro(tmp_path, monkeypatch):
     from src.core import vacancy_import
 
     captured = {}
+    monkeypatch.setattr(vacancy_import, "resolve_area_id", lambda value: "2")
     monkeypatch.setattr(
-        vacancy_import, "resolve_metro_ids", lambda area, sels: ["14.190"]
+        vacancy_import,
+        "resolve_metro_ids",
+        lambda area, sels: ["16.236"] if area == "2" else [],
     )
 
     def fake_search(**kwargs):
@@ -409,8 +412,8 @@ def test_web_search_passes_metro(tmp_path, monkeypatch):
     monkeypatch.setattr(vacancy_import, "search_hh_web", fake_search)
     config = make_config(tmp_path, "confirm")
     config.set_in("search.source", "web")
+    config.set_in("search.area", ["Санкт-Петербург"])
     config.set_in("search.metro", ["Рыбацкое"])
-    config.set_in("search.metro_area", "2")
     WorkerRunner(
         config,
         storage=Storage(tmp_path / "history.db"),
@@ -420,7 +423,7 @@ def test_web_search_passes_metro(tmp_path, monkeypatch):
         mail=FakeMail(),
         documents_dir=tmp_path / "docs",
     ).run_once()
-    assert captured.get("metro") == ["14.190"]
+    assert captured.get("metro") == ["16.236"]
 
 
 def test_web_search_imports_and_queues(tmp_path, monkeypatch):

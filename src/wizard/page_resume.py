@@ -95,7 +95,9 @@ class ResumeSearchPage(GuidePage):
         self.search_text = QLineEdit(str(config.get_in("search.text", "")))
         self.search_text.setPlaceholderText("Например: Python разработчик FastAPI")
         self.area = QLineEdit(", ".join(config.get_in("search.area", []) or []))
-        self.area.setPlaceholderText("Коды регионов: 1 — Москва, 2 — Санкт-Петербург")
+        self.area.setPlaceholderText("Название или код: Санкт-Петербург / 2, Москва / 1")
+        self.metro = QLineEdit(", ".join(config.get_in("search.metro", []) or []))
+        self.metro.setPlaceholderText("Станции метро: Рыбацкое, Обухово (города с метро)")
         self.salary = QSpinBox()
         self.salary.setRange(0, 2_000_000)
         self.salary.setSingleStep(10_000)
@@ -124,12 +126,19 @@ class ResumeSearchPage(GuidePage):
         filters.setVerticalSpacing(10)
         filters.addRow("Поисковый запрос", self.search_text)
         filters.addRow("Регионы (area)", self.area)
+        filters.addRow("Станции метро", self.metro)
         filters.addRow("Зарплата от", self.salary)
         filters.addRow("", self.only_with_salary)
         filters.addRow("Опыт", self.experience)
         filters.addRow("Стоп-слова в названии", self.stop_title)
         filters.addRow("Стоп-слова в описании", self.stop_description)
         self.form.addLayout(filters)
+        self.form.addWidget(
+            hint_label(
+                "Названия станций метро разрешаются в коды автоматически; город "
+                "берётся из «Регионы (area)» (для СПб — 2, Москвы — 1)."
+            )
+        )
 
         limits = QFormLayout()
         self.pages = QSpinBox()
