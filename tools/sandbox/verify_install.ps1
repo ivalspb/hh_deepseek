@@ -6,7 +6,7 @@
 #
 # Usage:
 #   powershell -ExecutionPolicy Bypass -File verify_install.ps1 `
-#       -SetupPath C:\path\to\HHAutoAgent-1.1.0-Setup.exe
+#       -SetupPath C:\path\to\HHAutoAgent-1.2.0-Setup.exe
 [CmdletBinding()]
 param(
     [Parameter(Mandatory = $true)][string]$SetupPath

@@ -8,7 +8,7 @@
 ; PyInstaller). The output installer lands in ..\release.
 
 #define MyAppName "HH Auto Agent"
-#define MyAppVersion "1.1.0"
+#define MyAppVersion "1.2.0"
 #define MyAppPublisher "HH Auto Agent contributors"
 #define MyAppURL "https://github.com/"
 #define MyAppExeName "HHAutoAgent.exe"
@@ -23,7 +23,7 @@ AppPublisher={#MyAppPublisher}
 AppPublisherURL={#MyAppURL}
 AppSupportURL={#MyAppURL}
 AppUpdatesURL={#MyAppURL}
-VersionInfoVersion=1.1.0.0
+VersionInfoVersion=1.2.0.0
 VersionInfoCompany={#MyAppPublisher}
 VersionInfoDescription={#MyAppName} setup
 VersionInfoProductName={#MyAppName}
