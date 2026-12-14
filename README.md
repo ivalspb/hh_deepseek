@@ -385,7 +385,7 @@ ssh user@ubuntu-host 'bash ~/build_deb.sh'   # -> ~/hh-auto-agent_<версия>
 Установка/удаление на чистой Ubuntu (24.04):
 
 ```bash
-sudo apt-get install -y ./hh-auto-agent_1.2.0_amd64.deb
+sudo apt-get install -y ./hh-auto-agent_1.2.0-ubuntu24.04_amd64.deb
 hh-auto-agent
 sudo apt-get remove -y hh-auto-agent
 ```

@@ -94,9 +94,10 @@ $upload = "https://uploads.github.com/repos/$Repo/releases/$($release.id)/assets
 Write-Host "Upload endpoint: $upload"
 
 $assets = @(
-    @{ Name = "HHAutoAgent-$Version-Setup.exe"; Path = (Join-Path $root "release\HHAutoAgent-$Version-Setup.exe") },
-    @{ Name = 'HHAutoAgent.exe';                Path = (Join-Path $root 'dist\HHAutoAgent.exe') },
-    @{ Name = 'SHA256SUMS.txt';                 Path = (Join-Path $root 'release\SHA256SUMS.txt') }
+    @{ Name = "HHAutoAgent-${Version}-windows-x64-Setup.exe";    Path = (Join-Path $root "release\HHAutoAgent-${Version}-Setup.exe") },
+    @{ Name = "HHAutoAgent-${Version}-windows-x64-portable.exe"; Path = (Join-Path $root 'dist\HHAutoAgent.exe') },
+    @{ Name = "hh-auto-agent_${Version}-ubuntu24.04_amd64.deb";  Path = (Join-Path $root "release\hh-auto-agent_${Version}_amd64.deb") },
+    @{ Name = 'SHA256SUMS.txt';                                  Path = (Join-Path $root 'release\SHA256SUMS.txt') }
 )
 
 # Remove every existing asset first (also clears duplicates from earlier runs).
