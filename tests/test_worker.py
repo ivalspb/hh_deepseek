@@ -394,6 +394,35 @@ def test_superjob_source_queues_email(tmp_path, monkeypatch):
     assert mail.sent and mail.sent[0]["subject"].startswith("[HH-APPROVE #")
 
 
+def test_web_search_passes_metro(tmp_path, monkeypatch):
+    from src.core import vacancy_import
+
+    captured = {}
+    monkeypatch.setattr(
+        vacancy_import, "resolve_metro_ids", lambda area, sels: ["14.190"]
+    )
+
+    def fake_search(**kwargs):
+        captured.update(kwargs)
+        return []
+
+    monkeypatch.setattr(vacancy_import, "search_hh_web", fake_search)
+    config = make_config(tmp_path, "confirm")
+    config.set_in("search.source", "web")
+    config.set_in("search.metro", ["Рыбацкое"])
+    config.set_in("search.metro_area", "2")
+    WorkerRunner(
+        config,
+        storage=Storage(tmp_path / "history.db"),
+        secrets=FakeSecrets(),
+        hh=FakeHH(items=[]),
+        deepseek=FakeDeepSeek(9),
+        mail=FakeMail(),
+        documents_dir=tmp_path / "docs",
+    ).run_once()
+    assert captured.get("metro") == ["14.190"]
+
+
 def test_web_search_imports_and_queues(tmp_path, monkeypatch):
     from src.core import vacancy_import
 

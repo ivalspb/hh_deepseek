@@ -639,6 +639,32 @@ class WorkerRunner:
         from src.core import vacancy_import
 
         params = self._hh_web_params()
+        metro_selectors = [
+            str(item).strip()
+            for item in (self.config.get_in("search.metro", []) or [])
+            if str(item).strip()
+        ]
+        if metro_selectors:
+            area_value = str(self.config.get_in("search.metro_area", "")).strip()
+            if not area_value:
+                area_list = self.config.get_in("search.area", []) or []
+                if isinstance(area_list, list) and area_list:
+                    area_value = str(area_list[0]).strip()
+            if area_value.isdigit():
+                try:
+                    metro_ids = vacancy_import.resolve_metro_ids(area_value, metro_selectors)
+                    if metro_ids:
+                        params["metro"] = metro_ids
+                        self.log.info(
+                            "Фильтр метро: %s станций (город %s)", len(metro_ids), area_value
+                        )
+                except Exception as exc:
+                    summary.errors.append(truncate(f"Метро: {exc}", 220))
+            else:
+                self.log.warning(
+                    "Метро задано, но не указан числовой search.metro_area (город). "
+                    "Фильтр метро пропущен."
+                )
         pages = max(1, min(20, int(self.config.get_in("search.pages", 2))))
         max_new = max(1, int(self.config.get_in("search.max_per_run", 10)))
         processed = 0

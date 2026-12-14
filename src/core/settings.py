@@ -63,6 +63,10 @@ DEFAULT_CONFIG: dict[str, Any] = {
         "pages": 2,
         "max_per_run": 10,
         "order_by": "publication_time",
+        # Metro filter for the web search: station names (or "14.190" ids) and
+        # the numeric city area id used to resolve them (e.g. "2" for SPb).
+        "metro": [],
+        "metro_area": "",
         # "web" parses the public hh.ru search page (works without the JSON API);
         # "api" uses api.hh.ru/vacancies (often blocked / bad_user_agent).
         "source": "web",

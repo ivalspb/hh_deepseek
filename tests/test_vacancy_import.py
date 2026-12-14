@@ -9,6 +9,7 @@ from src.core.vacancy_import import (
     extract_vacancy_urls,
     fetch_vacancy_from_url,
     is_vacancy_url,
+    resolve_metro_ids,
     search_hh_web,
 )
 
@@ -101,3 +102,40 @@ def test_search_hh_web_parses_ids():
     )
     urls = search_hh_web("python", client=_client(html))
     assert urls == ["https://hh.ru/vacancy/111", "https://hh.ru/vacancy/222"]
+
+
+METRO_JSON = {
+    "id": "2",
+    "name": "СПб",
+    "lines": [
+        {
+            "id": "14",
+            "name": "Линия",
+            "stations": [
+                {"id": "14.190", "name": "Рыбацкое"},
+                {"id": "14.191", "name": "Обухово"},
+            ],
+        }
+    ],
+}
+
+
+def test_resolve_metro_ids_by_name_and_id():
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, json=METRO_JSON)
+
+    client = httpx.Client(transport=httpx.MockTransport(handler))
+    ids = resolve_metro_ids("2", ["Рыбацкое", "14.191"], client=client)
+    assert set(ids) == {"14.190", "14.191"}
+
+
+def test_search_hh_web_passes_metro():
+    captured = {}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        captured["url"] = str(request.url)
+        return httpx.Response(200, text='<a href="/vacancy/1">x</a>')
+
+    client = httpx.Client(transport=httpx.MockTransport(handler))
+    search_hh_web("python", metro=["14.190", "14.191"], client=client)
+    assert "metro=14.190" in captured["url"]

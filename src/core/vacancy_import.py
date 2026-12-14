@@ -224,6 +224,7 @@ def search_hh_web(
     salary: int | None = None,
     only_with_salary: bool = False,
     order_by: str = "publication_time",
+    metro: list[str] | str | None = None,
     client: httpx.Client | None = None,
     timeout: float = 30.0,
 ) -> list[str]:
@@ -245,6 +246,8 @@ def search_hh_web(
         params["salary"] = int(salary)
     if only_with_salary:
         params["only_with_salary"] = "true"
+    if metro:
+        params["metro"] = metro
 
     owns_client = client is None
     http = client or httpx.Client(timeout=timeout, follow_redirects=True)
@@ -266,4 +269,76 @@ def search_hh_web(
             continue
         seen.add(vacancy_id)
         ordered.append(f"https://hh.ru/vacancy/{vacancy_id}")
+    return ordered
+
+
+_ID_RE = re.compile(r"^\d+(?:\.\d+)?$")
+
+
+def fetch_metro_stations(
+    area_id: str,
+    *,
+    client: httpx.Client | None = None,
+    timeout: float = 20.0,
+) -> list[dict[str, str]]:
+    """Return metro stations for a city area id (e.g. ``2`` for Saint Petersburg)."""
+    area_id = str(area_id or "").strip()
+    if not area_id:
+        raise VacancyImportError("Не задан город (area) для фильтра метро.")
+    owns_client = client is None
+    http = client or httpx.Client(timeout=timeout, follow_redirects=True)
+    try:
+        response = http.get(f"https://api.hh.ru/metro/{area_id}", headers=HEADERS)
+    except httpx.HTTPError as exc:
+        raise VacancyImportError(f"Сетевая ошибка справочника метро: {exc}") from exc
+    finally:
+        if owns_client:
+            http.close()
+    if response.status_code >= 400:
+        raise VacancyImportError(f"Справочник метро HTTP {response.status_code}")
+    try:
+        data = response.json()
+    except ValueError as exc:
+        raise VacancyImportError("Справочник метро: некорректный JSON.") from exc
+    stations: list[dict[str, str]] = []
+    for line in (data.get("lines") or []) if isinstance(data, dict) else []:
+        line_name = str(line.get("name") or "")
+        for station in line.get("stations") or []:
+            station_id = str(station.get("id") or "").strip()
+            if station_id:
+                stations.append(
+                    {
+                        "id": station_id,
+                        "name": str(station.get("name") or "").strip(),
+                        "line": line_name,
+                    }
+                )
+    return stations
+
+
+def resolve_metro_ids(
+    area_id: str,
+    selectors: list[str] | None,
+    *,
+    client: httpx.Client | None = None,
+) -> list[str]:
+    """Turn station names (or explicit ``"14.190"`` ids) into hh metro ids."""
+    values = [str(item).strip() for item in (selectors or []) if str(item).strip()]
+    ids = [value for value in values if _ID_RE.match(value)]
+    names = [value for value in values if not _ID_RE.match(value)]
+    if names:
+        stations = fetch_metro_stations(area_id, client=client)
+        for name in names:
+            key = name.casefold()
+            for station in stations:
+                if key in station["name"].casefold():
+                    ids.append(station["id"])
+                    break
+    ordered: list[str] = []
+    seen: set[str] = set()
+    for station_id in ids:
+        if station_id in seen:
+            continue
+        seen.add(station_id)
+        ordered.append(station_id)
     return ordered
