@@ -158,16 +158,18 @@ class SetupWizard(QWizard):
         api_key = deepseek.api_key.text().strip()
         mail_password = mail.password.text()
         resume_id = resume.resume_id()
+        api_mode = bool(getattr(hh, "use_api", None) and hh.use_api.isChecked())
         errors: list[str] = []
         if not api_key:
             errors.append("Не заполнен DeepSeek API Key.")
         if not mail_password:
             errors.append("Не заполнен пароль для внешних приложений почты.")
-        if not resume_id:
-            errors.append("Не выбран resume-ID hh.ru.")
+        if api_mode and not resume_id:
+            errors.append("Не выбран resume-ID hh.ru (нужен для API-режима).")
         if errors:
             raise ValueError("\n".join(errors))
 
+        config.set_in("search.source", "api" if api_mode else "web")
         config.set_in("hh.client_id", hh.client_id.text().strip())
         config.set_in("hh.redirect_uri", hh.redirect_uri.text().strip())
         config.set_in("hh.resume_id", resume_id)

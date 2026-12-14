@@ -227,7 +227,13 @@ class ResumeSearchPage(GuidePage):
         return "auto" if self.mode_auto.isChecked() else "confirm"
 
     def isComplete(self) -> bool:  # noqa: N802 - Qt API
-        return bool(self.resume_id())
+        api_mode = bool(
+            getattr(self.wiz.page_hh, "use_api", None)
+            and self.wiz.page_hh.use_api.isChecked()
+        )
+        if api_mode:
+            return bool(self.resume_id())
+        return bool(self.resume_id() or self.base_text.toPlainText().strip())
 
     # ------------------------------------------------------------------ actions
     def _pick_file(self) -> None:

@@ -462,3 +462,26 @@ def test_web_search_imports_and_queues(tmp_path, monkeypatch):
     assert summary.queued == 1
     assert storage.get_vacancy("888") is not None
     assert mail.sent and mail.sent[0]["subject"].startswith("[HH-APPROVE #")
+
+
+def test_web_mode_validates_without_hh_secret(tmp_path, monkeypatch):
+    from src.core import vacancy_import
+
+    monkeypatch.setattr(vacancy_import, "search_hh_web", lambda **kwargs: [])
+    config = make_config(tmp_path, "confirm")
+    config.set_in("search.source", "web")
+    config.set_in("hh.resume_id", "")
+    secrets = FakeSecrets()
+    for key in (HH_CLIENT_SECRET, HH_ACCESS_TOKEN, HH_REFRESH_TOKEN):
+        secrets.values.pop(key, None)
+    summary = WorkerRunner(
+        config,
+        storage=Storage(tmp_path / "history.db"),
+        secrets=secrets,
+        hh=FakeHH(items=[]),
+        deepseek=FakeDeepSeek(9),
+        mail=FakeMail(),
+        documents_dir=tmp_path / "docs",
+    ).run_once()
+    assert not any("Client Secret" in message for message in summary.errors)
+    assert not any("resume-ID" in message for message in summary.errors)

@@ -179,12 +179,19 @@ class WorkerRunner:
     # ------------------------------------------------------------------ setup
     def _validate(self) -> None:
         errors = validate_config(self.config)
-        if not str(self.config.get_in("hh.resume_id", "")).strip():
-            errors.append(
-                "Не выбран активный resume-ID hh.ru: без него нельзя отправить отклик."
+        api_mode = str(self.config.get_in("search.source", "web")) == "api"
+        if api_mode:
+            if not str(self.config.get_in("hh.resume_id", "")).strip():
+                errors.append("Не выбран resume-ID hh.ru (нужен для API-режима).")
+            if not self.secrets.get(HH_CLIENT_SECRET):
+                errors.append("В keyring нет hh.ru Client Secret — нужен для API-режима.")
+        else:
+            has_resume = bool(
+                str(self.config.get_in("resume.base_text", "")).strip()
+                or str(self.config.get_in("hh.resume_title", "")).strip()
             )
-        if not self.secrets.get(HH_CLIENT_SECRET):
-            errors.append("В keyring нет hh.ru Client Secret — пройдите мастер настройки.")
+            if not has_resume:
+                errors.append("Не загружен текст резюме (или название) для генерации писем.")
         if not self.secrets.get(DEEPSEEK_API_KEY):
             errors.append("В keyring нет DeepSeek API Key — пройдите мастер настройки.")
         if self.config.get_in("mail.mode", "confirm") == "confirm" and not self.secrets.get(

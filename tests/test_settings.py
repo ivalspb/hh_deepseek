@@ -67,3 +67,28 @@ def test_is_configured(tmp_path):
     config.set_in("hh.resume_id", "rid")
     assert is_configured(config)
     assert json.dumps(config)  # serialisable
+
+
+def test_validate_web_mode_does_not_require_client_id(tmp_path):
+    config = load_config(tmp_path / "missing.json")
+    config.set_in("search.source", "web")
+    config.set_in("mail.email", "user@example.ru")
+    config.set_in("resume.base_text", "Python, FastAPI")
+    assert validate_config(config) == []
+
+
+def test_validate_api_mode_requires_client_id(tmp_path):
+    config = load_config(tmp_path / "missing.json")
+    config.set_in("search.source", "api")
+    config.set_in("mail.email", "user@example.ru")
+    config.set_in("hh.resume_id", "rid")
+    errors = validate_config(config)
+    assert any("Client ID" in error for error in errors)
+
+
+def test_is_configured_web_without_client_id(tmp_path):
+    config = load_config(tmp_path / "missing.json")
+    config.set_in("search.source", "web")
+    config.set_in("mail.email", "user@example.ru")
+    config.set_in("resume.base_text", "Python")
+    assert is_configured(config)

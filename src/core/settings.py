@@ -196,8 +196,9 @@ def parse_area(value: str | Iterable[str] | None) -> list[str]:
 def validate_config(config: dict[str, Any]) -> list[str]:
     """Structural validation; secrets are checked by the worker separately."""
     errors: list[str] = []
-    if not str(config.get_in("hh.client_id", "")).strip():
-        errors.append("Не заполнен hh.ru Client ID.")
+    source = str(config.get_in("search.source", "web"))
+    if source == "api" and not str(config.get_in("hh.client_id", "")).strip():
+        errors.append("Не заполнен hh.ru Client ID (нужен для API-режима).")
     if not str(config.get_in("deepseek.model", "")).strip():
         errors.append("Не выбрана модель DeepSeek.")
     if not str(config.get_in("deepseek.base_url", "")).strip():
@@ -207,10 +208,14 @@ def validate_config(config: dict[str, Any]) -> list[str]:
         errors.append("Некорректный режим отправки (ожидается auto или confirm).")
     if mode == "confirm" and not str(config.get_in("mail.email", "")).strip():
         errors.append("Для режима подтверждения по почте не заполнен Email.")
-    if not str(config.get_in("hh.resume_id", "")).strip() and not str(
-        config.get_in("resume.base_text", "")
-    ).strip():
-        errors.append("Не выбрано резюме hh.ru и не загружен локальный текст резюме.")
+    resume_id = str(config.get_in("hh.resume_id", "")).strip()
+    base_text = str(config.get_in("resume.base_text", "")).strip()
+    resume_title = str(config.get_in("hh.resume_title", "")).strip()
+    if source == "api":
+        if not resume_id:
+            errors.append("Не выбран resume-ID hh.ru (нужен для API-режима).")
+    elif not (resume_id or base_text or resume_title):
+        errors.append("Не загружено резюме: добавьте текст резюме или выберите resume-ID.")
     try:
         low = int(config.get_in("runtime.auto_delay_min", 15))
         high = int(config.get_in("runtime.auto_delay_max", 45))
@@ -223,12 +228,17 @@ def validate_config(config: dict[str, Any]) -> list[str]:
 
 def is_configured(config: dict[str, Any]) -> bool:
     """Cheap check used to decide whether to show the wizard on first start."""
-    return bool(
-        str(config.get_in("hh.client_id", "")).strip()
-        and str(config.get_in("deepseek.model", "")).strip()
-        and str(config.get_in("mail.email", "")).strip()
-        and (
-            str(config.get_in("hh.resume_id", "")).strip()
-            or str(config.get_in("resume.base_text", "")).strip()
-        )
+    source = str(config.get_in("search.source", "web"))
+    resume_ok = bool(
+        str(config.get_in("hh.resume_id", "")).strip()
+        or str(config.get_in("resume.base_text", "")).strip()
+        or str(config.get_in("hh.resume_title", "")).strip()
     )
+    configured = bool(
+        str(config.get_in("deepseek.model", "")).strip()
+        and str(config.get_in("mail.email", "")).strip()
+        and resume_ok
+    )
+    if source == "api":
+        configured = configured and bool(str(config.get_in("hh.client_id", "")).strip())
+    return configured

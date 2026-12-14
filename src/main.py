@@ -86,10 +86,11 @@ def run_gui(force_setup: bool = False) -> int:
 
     config = load_config()
     secrets = SecretStore()
+    api_mode = str(config.get_in("search.source", "web")) == "api"
     need_setup = force_setup or not is_configured(config) or not secrets.get(DEEPSEEK_API_KEY)
     if config.get_in("mail.mode", "confirm") == "confirm" and not secrets.get(MAIL_PASSWORD):
         need_setup = True
-    if not secrets.get(HH_CLIENT_SECRET):
+    if api_mode and not secrets.get(HH_CLIENT_SECRET):
         need_setup = True
     if need_setup:
         wizard = SetupWizard()

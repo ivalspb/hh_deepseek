@@ -5,7 +5,7 @@ import secrets as pysecrets
 import webbrowser
 from urllib.parse import urlparse
 
-from PyQt6.QtWidgets import QFormLayout, QLineEdit, QMessageBox
+from PyQt6.QtWidgets import QCheckBox, QFormLayout, QLineEdit, QMessageBox
 
 from src.core.oauth_server import OAuthCallbackServer, OAuthError
 from src.core.secrets import HH_ACCESS_TOKEN, HH_CLIENT_SECRET, HH_REFRESH_TOKEN
@@ -29,6 +29,16 @@ class HhKeysPage(GuidePage):
         config = wizard.config
 
         self.add_heading("Приложение hh.ru (сценарий BYOK)")
+        self.use_api = QCheckBox(
+            "Использовать API hh.ru (устаревший; нужна регистрация приложения)"
+        )
+        self.use_api.setChecked(str(config.get_in("search.source", "web")) == "api")
+        self.add_widget(self.use_api)
+        self.add_info(
+            "<b>Для поиска по веб-выдаче и ручного отклика регистрация приложения "
+            "НЕ требуется</b> — оставьте галочку снятой. Ключи и OAuth нужны только "
+            "для режима API (search.source=api); авто-отклик соискателя через API закрыт."
+        )
         self.add_info(
             "1. Откройте <a href='https://dev.hh.ru/admin'>dev.hh.ru/admin</a> и войдите.<br>"
             "2. Создайте приложение (тип «Веб-сайт» / Web).<br>"
@@ -39,6 +49,7 @@ class HhKeysPage(GuidePage):
         )
         admin_button = button("Открыть dev.hh.ru")
         admin_button.clicked.connect(lambda: open_external("https://dev.hh.ru/admin"))
+        self.admin_button = admin_button
         self.add_widget(button_row(admin_button))
 
         self.client_id = QLineEdit(str(config.get_in("hh.client_id", "")))
@@ -92,6 +103,8 @@ class HhKeysPage(GuidePage):
         self.client_id.textChanged.connect(self._on_fields_changed)
         self.client_secret.textChanged.connect(self._on_fields_changed)
         self.redirect_uri.textChanged.connect(self._on_fields_changed)
+        self.use_api.toggled.connect(self._on_api_toggled)
+        self._update_api_state()
 
     # ------------------------------------------------------------------ state
     def _on_fields_changed(self) -> None:
@@ -106,12 +119,41 @@ class HhKeysPage(GuidePage):
         self.completeChanged.emit()
 
     def isComplete(self) -> bool:  # noqa: N802 - Qt API
+        if not self.use_api.isChecked():
+            return True
         return bool(
             self.client_id.text().strip()
             and self.client_secret.text().strip()
             and self.redirect_uri.text().strip()
             and self.authorized
         )
+
+    def _on_api_toggled(self, checked: bool) -> None:
+        self._update_api_state()
+
+    def _update_api_state(self) -> None:
+        api = self.use_api.isChecked()
+        for widget in (
+            self.client_id,
+            self.client_secret,
+            self.redirect_uri,
+            self.auth_button,
+            self.admin_button,
+        ):
+            widget.setEnabled(api)
+        if not api:
+            set_status(
+                self.status,
+                "Режим веб-поиска: регистрация приложения hh.ru не требуется.",
+                "ok",
+            )
+        elif not self.authorized:
+            set_status(
+                self.status,
+                "Введите ключи приложения и авторизуйтесь, чтобы получить токены.",
+                "info",
+            )
+        self.completeChanged.emit()
 
     # ------------------------------------------------------------------ OAuth
     def _authorize(self) -> None:
