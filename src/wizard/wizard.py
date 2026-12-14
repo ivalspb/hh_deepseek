@@ -206,6 +206,7 @@ class SetupWizard(QWizard):
         config.set_in("search.text", resume.search_text.text().strip())
         config.set_in("search.area", parse_list(resume.area.text()))
         config.set_in("search.metro", parse_list(resume.metro.text()))
+        config.set_in("search.metro_area", resume.metro_area.text().strip())
         config.set_in("search.salary", resume.salary.value() or None)
         config.set_in("search.only_with_salary", resume.only_with_salary.isChecked())
         config.set_in("search.experience", str(resume.experience.currentData() or ""))
